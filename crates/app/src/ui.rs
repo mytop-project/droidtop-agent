@@ -117,6 +117,7 @@ pub struct App {
     template_draft: String,
     save_outcome: Outcome,
     save_restore_confirmation: Option<(String, PathBuf)>,
+    restoring_saves: Arc<AtomicBool>,
     archive: Vec<GameCopies>,
     rendezvous: Option<rendezvous::Status>,
     /// What each handheld may watch, read when the Status page opens.
@@ -152,6 +153,7 @@ impl App {
             template_draft: String::new(),
             save_outcome: Default::default(),
             save_restore_confirmation: None,
+            restoring_saves: Default::default(),
             archive: Vec::new(),
             rendezvous: None,
             sharing: Default::default(),
@@ -887,6 +889,9 @@ impl App {
         );
         ui.add_space(8.0);
         let outcome = self.save_outcome.locked().clone();
+        if self.restoring_saves.load(std::sync::atomic::Ordering::Relaxed) {
+            ui.label("Restoring saved copy…");
+        }
         if let Some(outcome) = &outcome {
             ui.add_space(6.0);
             outcome_label(ui, outcome);
@@ -1051,7 +1056,10 @@ impl App {
                             ui.label(pretty_stamp(&c.stamp));
                             ui.label(format!("{} files", c.files));
                             ui.horizontal(|ui| {
-                                if ui.small_button("Restore").clicked() {
+                                if ui.add_enabled(
+                                    !self.restoring_saves.load(std::sync::atomic::Ordering::Relaxed),
+                                    egui::Button::new("Restore").small(),
+                                ).clicked() {
                                     self.save_restore_confirmation = Some((key.to_string(), c.path.clone()));
                                 }
                                 if ui.small_button("Open folder").clicked() {
@@ -1089,13 +1097,19 @@ impl App {
                         }
                     }
                     if let Some(copy) = restore {
+                        self.restoring_saves.store(true, std::sync::atomic::Ordering::Relaxed);
+                        *self.save_outcome.locked() = None;
                         let (agent, outcome) = (self.agent.clone(), self.save_outcome.clone());
+                        let restoring = self.restoring_saves.clone();
+                        let context = ui.ctx().clone();
                         let game_ref = GameRef { key: key.to_string(), title: title.to_string() };
                         std::thread::spawn(move || {
                             let result = agent
                                 .restore_saves(&game_ref, &copy)
                                 .map(|n| format!("Put {n} files back. What was here before is kept as a copy."));
                             *outcome.locked() = Some(result);
+                            restoring.store(false, std::sync::atomic::Ordering::Relaxed);
+                            context.request_repaint();
                         });
                     }
                 }
