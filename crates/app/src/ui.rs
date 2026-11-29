@@ -116,6 +116,7 @@ pub struct App {
     save_info: Arc<Mutex<Option<SaveInfo>>>,
     template_draft: String,
     save_outcome: Outcome,
+    save_restore_confirmation: Option<(String, PathBuf)>,
     archive: Vec<GameCopies>,
     rendezvous: Option<rendezvous::Status>,
     /// What each handheld may watch, read when the Status page opens.
@@ -150,6 +151,7 @@ impl App {
             save_info: Default::default(),
             template_draft: String::new(),
             save_outcome: Default::default(),
+            save_restore_confirmation: None,
             archive: Vec::new(),
             rendezvous: None,
             sharing: Default::default(),
@@ -950,6 +952,7 @@ impl App {
 
     /// Looks up where a game's saves are, off the drawing thread.
     fn pick_saves_game(&mut self, key: String, title: String) {
+        self.save_restore_confirmation = None;
         self.saves_game = Some((key.clone(), title.clone()));
         let info: Arc<Mutex<Option<SaveInfo>>> = Default::default();
         self.save_info = info.clone();
@@ -1042,7 +1045,6 @@ impl App {
                     ui.label(RichText::new("Nothing is kept yet: a copy is kept when a sync would overwrite saves that differ.").weak());
                 }
                 Some(game) => {
-                    let mut restore: Option<PathBuf> = None;
                     egui::Grid::new("copies").striped(true).num_columns(5).show(ui, |ui| {
                         for c in &game.copies {
                             ui.label(kept_label(c));
@@ -1050,7 +1052,7 @@ impl App {
                             ui.label(format!("{} files", c.files));
                             ui.horizontal(|ui| {
                                 if ui.small_button("Restore").clicked() {
-                                    restore = Some(c.path.clone());
+                                    self.save_restore_confirmation = Some((key.to_string(), c.path.clone()));
                                 }
                                 if ui.small_button("Open folder").clicked() {
                                     open_folder(&c.path);
@@ -1067,6 +1069,24 @@ impl App {
                     if game.copies.iter().any(|c| !c.newest && !c.reviewed) && ui.button("Keep what is here (I have looked)").clicked() {
                         let _ = copies::mark_reviewed(&game);
                         self.loaded_at = Instant::now() - Duration::from_secs(3600);
+                    }
+                    let mut restore = None;
+                    if let Some((game_key, path)) = self.save_restore_confirmation.clone() {
+                        if let Some(copy) = game.copies.iter().find(|copy| game_key == key && copy.path == path) {
+                            ui.label(format!("Restore {} from {}?", kept_label(copy), pretty_stamp(&copy.stamp)));
+                            ui.label("This replaces the saves on this computer. The current saves are kept as a copy.");
+                            ui.horizontal(|ui| {
+                                if ui.button("Keep current saves").clicked() {
+                                    self.save_restore_confirmation = None;
+                                }
+                                if ui.button("Restore saved copy").clicked() {
+                                    restore = Some(path);
+                                    self.save_restore_confirmation = None;
+                                }
+                            });
+                        } else {
+                            self.save_restore_confirmation = None;
+                        }
                     }
                     if let Some(copy) = restore {
                         let (agent, outcome) = (self.agent.clone(), self.save_outcome.clone());
