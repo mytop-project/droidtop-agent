@@ -35,7 +35,13 @@ pub fn run(args: &[String]) -> Result<(), String> {
             return Err("The Windowcast host has no previously trusted devices".into());
         }
         control.set_command_authorizer(Arc::new(NoCommands));
-        let listener = tokio::net::TcpListener::bind(address).await.map_err(|error| error.to_string())?;
+        let listener = tokio::net::TcpListener::bind(address).await.map_err(|error| match error.kind() {
+            io::ErrorKind::AddrInUse => format!("Window sharing address {address} is already in use. Choose another port."),
+            io::ErrorKind::AddrNotAvailable => {
+                format!("Window sharing address {address} is unavailable. Choose an IP address assigned to this computer.")
+            }
+            _ => format!("Could not listen for window sharing on {address}: {error}"),
+        })?;
         let watched_source = Arc::clone(&source);
         let grant_ended = async move {
             let mut poll = tokio::time::interval(Duration::from_millis(250));
