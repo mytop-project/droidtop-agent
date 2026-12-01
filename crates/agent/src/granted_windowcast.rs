@@ -50,6 +50,11 @@ pub fn run(args: &[String]) -> Result<(), String> {
             _ => format!("Could not listen for window sharing on {address}: {error}"),
         })?;
         let source = Arc::new(GrantedWindowSource::from_socket(socket, Options::default())?);
+        if source.list_windows().is_empty() {
+            eprintln!("Window sharing ended before the listener was ready.");
+            return Ok(());
+        }
+        eprintln!("Window sharing is ready for trusted devices on {address}.");
         let watched_source = Arc::clone(&source);
         let grant_ended = async move {
             let mut poll = tokio::time::interval(Duration::from_millis(250));
@@ -62,7 +67,10 @@ pub fn run(args: &[String]) -> Result<(), String> {
         };
         tokio::select! {
             result = windowcast_host::serve_with(listener, control, source) => result.map_err(|error| error.to_string()),
-            () = grant_ended => Ok(()),
+            () = grant_ended => {
+                eprintln!("Window sharing stopped because the compositor grant ended.");
+                Ok(())
+            },
         }
     })
 }
