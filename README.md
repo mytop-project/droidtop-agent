@@ -30,6 +30,14 @@ step with [droidtop](https://github.com/mytop-project/droidtop) on a handheld:
   The handheld must be allowed to start games here (Settings, Offered,
   Starting games here). Gamepads need the ViGEmBus driver.
 
+### Windowcast support by platform
+
+| Host platform | Streaming through Droidtop Agent |
+| --- | --- |
+| Windows | Remote play starts the agent's embedded Windowcast host. It captures the game's window with Windows Graphics Capture, collects application audio with WASAPI, and can send controller input through ViGEmBus. |
+| Linux | A Mytop compositor session can grant the agent one window for video-only sharing. Use a build with the `granted-windowcast` feature and the [native session setup](#install-on-linux). |
+| macOS | The agent handles pairing, library discovery, and save sync. Window streaming awaits a macOS capture backend and agent integration. |
+
 It holds no streaming code of its own: that is windowcast's job. It never needs
 Tailscale or any other VPN. On your own network the two devices talk
 directly. Away from it, they can use a direct WireGuard tunnel, or a folder
