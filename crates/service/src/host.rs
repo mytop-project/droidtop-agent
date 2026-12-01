@@ -56,21 +56,29 @@ impl crate::launch::Watch for Watching<'_> {
             return Err(droidtop_agent_stream::remote_play_unavailable().into());
         }
         let viewer = PeerId::from_hex(&self.ask.viewer).map_err(|_| "the handheld named no viewer windowcast can trust".to_string())?;
-        self.agent.store.set_viewer(self.peer, &viewer).map_err(|e| format!("could not trust the handheld's viewer ({e})"))?;
-        let hosting = self.agent.streamer.ensure(&self.agent.store.dirs.computer)?;
         // What this handheld may watch (mytop-project/tracker#116): this game's windows, or every one.
-        let limit = match crate::sharing::of(&self.agent.store.dirs.config, &self.peer.to_hex()) {
+        let sharing = crate::sharing::of(&self.agent.store.dirs.config, &self.peer.to_hex());
+        let limit = match sharing {
+            crate::sharing::Sharing::Games if self.game_windows.is_empty() => {
+                return Err("Could not identify a window for this game.".into());
+            }
             crate::sharing::Sharing::Games => self.game_windows.clone(),
             crate::sharing::Sharing::All => Vec::new(),
         };
-        self.agent.streamer.limit_viewer(&self.ask.viewer, limit)?;
+        let hosting = self.agent.streamer.ensure(&self.agent.store.dirs.computer)?;
         if hosting == droidtop_agent_stream::Hosting::Elsewhere {
+            if sharing == crate::sharing::Sharing::Games {
+                return Err(format!("Another program is using Windowcast port {}. Close it so Droidtop Agent can restrict sharing to this game.", droidtop_agent_stream::PORT));
+            }
             self.agent.events.info(
                 "stream",
                 format!("Another program already listens on windowcast's port {}: the stream is its.", droidtop_agent_stream::PORT),
                 json!({ "port": droidtop_agent_stream::PORT }),
             );
+        } else {
+            self.agent.streamer.limit_viewer(&self.ask.viewer, limit)?;
         }
+        self.agent.store.set_viewer(self.peer, &viewer).map_err(|e| format!("could not trust the handheld's viewer ({e})"))?;
         // On windowcast's own port, which the handheld assumes.
         Ok(None)
     }
