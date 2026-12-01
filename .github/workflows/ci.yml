@@ -1,6 +1,6 @@
 name: CI
 
-# Every push builds and tests the agent and its window-and-tray app on Windows,
+# Pushes outside develop build and test the agent and its window-and-tray app on Windows,
 # Linux (x86_64 and aarch64) and macOS (arm64, and x86_64 built beside it), and builds
 # droidtop's library for both Android ABIs. On Linux the programs are also
 # packed four ways (packaging/linux): a tarball, one runnable file, a .deb and
@@ -11,6 +11,7 @@ name: CI
 # Releases are permanent history.
 on:
   push:
+    branches-ignore: [develop]
   pull_request:
   workflow_dispatch:
 
