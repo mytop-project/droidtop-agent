@@ -73,13 +73,15 @@ pub fn set(config: &Path, device: &str, sharing: Sharing) -> std::io::Result<()>
 pub fn game_globs(title: &str, base: Option<&Path>) -> Vec<String> {
     let mut globs = Vec::new();
     let title = title.trim();
-    if !title.is_empty() {
+    // Windowcast globs have no escape syntax. Use executable names alone
+    // when a literal title cannot be represented as a substring pattern.
+    if !title.is_empty() && !title.contains(['*', '?']) {
         globs.push(format!("*{title}*"));
     }
     if let Some(entries) = base.and_then(|b| std::fs::read_dir(b).ok()) {
         for entry in entries.flatten() {
             let name = entry.file_name().to_string_lossy().into_owned();
-            if name.to_ascii_lowercase().ends_with(".exe") {
+            if name.to_ascii_lowercase().ends_with(".exe") && entry.path().is_file() {
                 globs.push(name);
             }
         }
