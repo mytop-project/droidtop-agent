@@ -22,8 +22,16 @@ pub fn run(args: &[String]) -> Result<(), String> {
         return Err("Choose a specific local listen address and a nonzero port".into());
     }
     let data_dir = PathBuf::from(directory);
-    if !data_dir.is_absolute() || ![HOST_IDENTITY_FILE, HOST_TRUST_FILE].iter().all(|name| data_dir.join(name).is_file()) {
-        return Err("Specify an absolute Windowcast state directory with an existing identity and trusted devices".into());
+    if !data_dir.is_absolute() {
+        return Err("Specify an absolute Windowcast state directory".into());
+    }
+    if !data_dir.is_dir() {
+        return Err("The Windowcast state directory is missing or inaccessible".into());
+    }
+    for name in [HOST_IDENTITY_FILE, HOST_TRUST_FILE] {
+        if !data_dir.join(name).is_file() {
+            return Err(format!("The Windowcast state directory is missing a usable {name} file"));
+        }
     }
     let socket = inherited_grant()?;
     let runtime = tokio::runtime::Builder::new_multi_thread().enable_all().build().map_err(|error| error.to_string())?;
