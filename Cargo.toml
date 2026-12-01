@@ -29,25 +29,25 @@ droidtop-agent-contexts = { package = "plugins-contexts", git = "https://github.
 # windowcast's device identity and pairing, used as they are (docs/DESIGN.md
 # section 3). Pinned by commit; both crates are GPL-3.0-only, which is why
 # this workspace is too.
-windowcast-identity = { git = "https://github.com/mytop-project/windowcast", rev = "a5e5b3a0f5ac9e0433922e97dce351ede2ad7f99" }
-windowcast-pairing = { git = "https://github.com/mytop-project/windowcast", rev = "a5e5b3a0f5ac9e0433922e97dce351ede2ad7f99" }
+windowcast-identity = { git = "https://github.com/mytop-project/windowcast", rev = "c88c844c5a19110c411ff52cad5826737d049515" }
+windowcast-pairing = { git = "https://github.com/mytop-project/windowcast", rev = "c88c844c5a19110c411ff52cad5826737d049515" }
 # windowcast's secure-screen helper and its client API (windowcast#467):
 # service mode, docs/DESIGN.md section 19. The same windowcast as above.
-windowcast-secure-helper = { git = "https://github.com/mytop-project/windowcast", rev = "a5e5b3a0f5ac9e0433922e97dce351ede2ad7f99" }
+windowcast-secure-helper = { git = "https://github.com/mytop-project/windowcast", rev = "c88c844c5a19110c411ff52cad5826737d049515" }
 # Rendezvous away from the LAN (Syncthing's global discovery, STUN, hole
 # punching), shared with windowcast rather than copied. windowcast v0.37.0 and
 # one commit (7359936).
-windowcast-rendezvous = { git = "https://github.com/mytop-project/windowcast", rev = "a5e5b3a0f5ac9e0433922e97dce351ede2ad7f99" }
+windowcast-rendezvous = { git = "https://github.com/mytop-project/windowcast", rev = "c88c844c5a19110c411ff52cad5826737d049515" }
 # windowcast's host and its Windows window source: the agent streams the
 # window of a game it started for a handheld (docs/DESIGN.md section 22).
 # The same windowcast as above.
-windowcast-host = { git = "https://github.com/mytop-project/windowcast", rev = "a5e5b3a0f5ac9e0433922e97dce351ede2ad7f99" }
-windowcast-agent-windows = { git = "https://github.com/mytop-project/windowcast", rev = "a5e5b3a0f5ac9e0433922e97dce351ede2ad7f99" }
-windowcast-agent-linux = { git = "https://github.com/mytop-project/windowcast", rev = "a5e5b3a0f5ac9e0433922e97dce351ede2ad7f99" }
+windowcast-host = { git = "https://github.com/mytop-project/windowcast", rev = "c88c844c5a19110c411ff52cad5826737d049515" }
+windowcast-agent-windows = { git = "https://github.com/mytop-project/windowcast", rev = "c88c844c5a19110c411ff52cad5826737d049515" }
+windowcast-agent-linux = { git = "https://github.com/mytop-project/windowcast", rev = "c88c844c5a19110c411ff52cad5826737d049515" }
 # windowcast's transport and protocol: the conduit a stream through the
 # agent's tunnel takes (mytop-project/tracker#113). The same windowcast as above.
-windowcast-transport = { git = "https://github.com/mytop-project/windowcast", rev = "a5e5b3a0f5ac9e0433922e97dce351ede2ad7f99" }
-windowcast-protocol = { git = "https://github.com/mytop-project/windowcast", rev = "a5e5b3a0f5ac9e0433922e97dce351ede2ad7f99" }
+windowcast-transport = { git = "https://github.com/mytop-project/windowcast", rev = "c88c844c5a19110c411ff52cad5826737d049515" }
+windowcast-protocol = { git = "https://github.com/mytop-project/windowcast", rev = "c88c844c5a19110c411ff52cad5826737d049515" }
 ed25519-dalek = { version = "2.1", features = ["rand_core"] }
 x25519-dalek = { version = "2", features = ["static_secrets"] }
 # Userspace WireGuard (BSD-3-Clause) and a userspace TCP stack to carry the
