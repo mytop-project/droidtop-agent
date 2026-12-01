@@ -26,7 +26,6 @@ pub fn run(args: &[String]) -> Result<(), String> {
         return Err("Specify an absolute Windowcast state directory with an existing identity and trusted devices".into());
     }
     let socket = inherited_grant()?;
-    let source = Arc::new(GrantedWindowSource::from_socket(socket, Options::default())?);
     let runtime = tokio::runtime::Builder::new_multi_thread().enable_all().build().map_err(|error| error.to_string())?;
     runtime.block_on(async move {
         let config = HostConfig { listen: address.to_string(), pairing: false, data_dir };
@@ -42,6 +41,7 @@ pub fn run(args: &[String]) -> Result<(), String> {
             }
             _ => format!("Could not listen for window sharing on {address}: {error}"),
         })?;
+        let source = Arc::new(GrantedWindowSource::from_socket(socket, Options::default())?);
         let watched_source = Arc::clone(&source);
         let grant_ended = async move {
             let mut poll = tokio::time::interval(Duration::from_millis(250));
