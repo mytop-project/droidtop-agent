@@ -6,6 +6,9 @@ release carries until its number is written in.
 
 ## Unreleased
 
+- An opt-in Linux command shares one compositor-granted window through Windowcast with previously
+  trusted devices. It uses the inherited private capture socket and serves video only (tracker #982).
+
 - On mytop-sync 0.2.1 (mytop-project/tracker#573), with mytop-games 0.4, mytop-saves 0.3 and mytop-plugins 0.3, the libraries' mytop-sync
   0.2 releases, and mytop-net v0.2.6 for the WebDAV share. Rust 1.91 is the oldest the workspace builds with (was 1.85, the
   window 1.88): the newest versioned rustc in Ubuntu's noble-updates and jammy-updates, which Pythia builds with (owner,

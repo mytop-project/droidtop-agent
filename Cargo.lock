@@ -222,7 +222,7 @@ dependencies = [
  "objc2-foundation 0.3.2",
  "parking_lot",
  "percent-encoding",
- "windows-sys 0.61.2",
+ "windows-sys 0.59.0",
  "x11rb",
 ]
 
@@ -1659,7 +1659,7 @@ dependencies = [
  "libc",
  "option-ext",
  "redox_users 0.5.3",
- "windows-sys 0.61.2",
+ "windows-sys 0.59.0",
 ]
 
 [[package]]
@@ -1697,7 +1697,7 @@ version = "0.5.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ab8ecd87370524b461f8557c119c405552c396ed91fc0a8eec68679eab26f94a"
 dependencies = [
- "libloading 0.8.9",
+ "libloading 0.7.4",
 ]
 
 [[package]]
@@ -1726,12 +1726,17 @@ name = "droidtop-agent"
 version = "0.1.0"
 dependencies = [
  "droidtop-agent-service",
+ "libc",
  "plugins-contexts",
  "saves-locate",
  "serde_json",
  "sync-core",
  "sync-pair",
  "sync-store",
+ "tokio",
+ "windowcast-agent-linux",
+ "windowcast-host",
+ "windowcast-identity 0.39.0",
 ]
 
 [[package]]
@@ -1811,7 +1816,7 @@ dependencies = [
  "tokio",
  "windowcast-agent-windows",
  "windowcast-host",
- "windowcast-identity 0.38.0",
+ "windowcast-identity 0.39.0",
  "windowcast-protocol",
  "windowcast-transport",
  "windows-sys 0.59.0",
@@ -2144,7 +2149,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e35d6e78f4cebb90e51d543db8fe41528851d6deeef6ef21ebd4bfdc1e784776"
 dependencies = [
  "libc",
- "windows-sys 0.61.2",
+ "windows-sys 0.59.0",
 ]
 
 [[package]]
@@ -2152,6 +2157,18 @@ name = "error-code"
 version = "3.4.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "0b5343afd4a8365a643ac588dab4cf234a190c7f6c88c9f6dd6ffe00837661b7"
+
+[[package]]
+name = "evdev"
+version = "0.13.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "25b686663ba7f08d92880ff6ba22170f1df4e83629341cba34cf82cd65ebea99"
+dependencies = [
+ "bitvec",
+ "cfg-if",
+ "libc",
+ "nix 0.29.0",
+]
 
 [[package]]
 name = "event-listener"
@@ -3585,7 +3602,7 @@ dependencies = [
  "bitflags 2.13.2",
  "ironrdp-core",
  "ironrdp-dvc",
- "num-derive",
+ "num-derive 0.5.1",
  "num-traits",
 ]
 
@@ -3723,7 +3740,7 @@ dependencies = [
  "byteorder",
  "ironrdp-core",
  "ironrdp-pdu",
- "num-derive",
+ "num-derive 0.5.1",
  "num-traits",
  "wide 0.7.33",
  "yuv",
@@ -3753,7 +3770,7 @@ dependencies = [
  "ironrdp-error",
  "md-5 0.10.6",
  "num-bigint",
- "num-derive",
+ "num-derive 0.5.1",
  "num-integer",
  "num-traits",
  "pkcs1 0.7.5",
@@ -4247,6 +4264,33 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "b6d2cec3eae94f9f509c767b45932f1ada8350c4bdb85af2fcab4a3c14807981"
 
 [[package]]
+name = "libpulse-binding"
+version = "2.30.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "909eb3049e16e373680fe65afe6e2a722ace06b671250cc4849557bc57d6a397"
+dependencies = [
+ "bitflags 2.13.2",
+ "libc",
+ "libpulse-sys",
+ "num-derive 0.4.2",
+ "num-traits",
+ "winapi",
+]
+
+[[package]]
+name = "libpulse-sys"
+version = "1.23.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d74371848b22e989f829cc1621d2ebd74960711557d8b45cfe740f60d0a05e61"
+dependencies = [
+ "libc",
+ "num-derive 0.4.2",
+ "num-traits",
+ "pkg-config",
+ "winapi",
+]
+
+[[package]]
 name = "libredox"
 version = "0.1.25"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4603,6 +4647,18 @@ dependencies = [
 
 [[package]]
 name = "nix"
+version = "0.29.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "71e2746dc3a24dd78b3cfcb7be93368c6de9963d30f43a6a73998a9cf4b17b46"
+dependencies = [
+ "bitflags 2.13.2",
+ "cfg-if",
+ "cfg_aliases 0.2.2",
+ "libc",
+]
+
+[[package]]
+name = "nix"
 version = "0.31.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "cf20d2fde8ff38632c426f1165ed7436270b44f199fc55284c38276f9db47c3d"
@@ -4670,6 +4726,17 @@ name = "num-conv"
 version = "0.2.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "521739c6d2bac4aa25192232afe6841231376b2b26d4d9fae5ecf8ca5772e441"
+
+[[package]]
+name = "num-derive"
+version = "0.4.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ed3955f1a9c7c0c15e092f9c887db08b1fc683305fdf6eb6684f22555355e202"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 2.0.119",
+]
 
 [[package]]
 name = "num-derive"
@@ -5114,7 +5181,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7d8fae84b431384b68627d0f9b3b1245fcf9f46f6c0e3dc902e9dce64edd1967"
 dependencies = [
  "libc",
- "windows-sys 0.61.2",
+ "windows-sys 0.48.0",
 ]
 
 [[package]]
@@ -5978,7 +6045,7 @@ dependencies = [
  "libc",
  "log",
  "socket2",
- "windows-sys 0.61.2",
+ "windows-sys 0.59.0",
 ]
 
 [[package]]
@@ -6755,7 +6822,7 @@ dependencies = [
  "errno",
  "libc",
  "linux-raw-sys 0.12.1",
- "windows-sys 0.61.2",
+ "windows-sys 0.59.0",
 ]
 
 [[package]]
@@ -7425,7 +7492,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c3d1e2c7f27f8d4cb10542a02c49005dbd6e93095799d6f3be745fae9f8fedd4"
 dependencies = [
  "libc",
- "windows-sys 0.61.2",
+ "windows-sys 0.60.2",
 ]
 
 [[package]]
@@ -7540,7 +7607,7 @@ dependencies = [
  "hmac 0.13.0",
  "md-5 0.11.0",
  "md4",
- "num-derive",
+ "num-derive 0.5.1",
  "num-traits",
  "oid",
  "picky",
@@ -7769,7 +7836,7 @@ dependencies = [
  "getrandom 0.4.3",
  "once_cell",
  "rustix 1.1.6",
- "windows-sys 0.61.2",
+ "windows-sys 0.59.0",
 ]
 
 [[package]]
@@ -8186,7 +8253,7 @@ checksum = "f2f6fb2847f6742cd76af783a2a2c49e9375d0a111c7bef6f71cd9e738c72d6e"
 dependencies = [
  "memoffset",
  "tempfile",
- "windows-sys 0.61.2",
+ "windows-sys 0.60.2",
 ]
 
 [[package]]
@@ -8817,7 +8884,7 @@ version = "0.1.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c2a7b1c03c876122aa43f3020e6c3c3ee5c05081c9a00739faf7503aeba10d22"
 dependencies = [
- "windows-sys 0.61.2",
+ "windows-sys 0.48.0",
 ]
 
 [[package]]
@@ -8828,8 +8895,8 @@ checksum = "712e227841d057c1ee1cd2fb22fa7e5a5461ae8e48fa2ca79ec42cfc1931183f"
 
 [[package]]
 name = "windowcast-accounts"
-version = "0.38.0"
-source = "git+https://github.com/mytop-project/windowcast?rev=37e2e432d565e94a83e49ea064283fbc661c2ef0#37e2e432d565e94a83e49ea064283fbc661c2ef0"
+version = "0.39.0"
+source = "git+https://github.com/mytop-project/windowcast?rev=5a1282c1e0c3f56051f124527b8ccdef23637d4e#5a1282c1e0c3f56051f124527b8ccdef23637d4e"
 dependencies = [
  "argon2",
  "base64 0.22.1",
@@ -8846,15 +8913,36 @@ dependencies = [
  "thiserror 1.0.69",
  "ureq",
  "url",
- "windowcast-identity 0.38.0",
+ "windowcast-identity 0.39.0",
  "windowcast-protocol",
  "windows",
 ]
 
 [[package]]
+name = "windowcast-agent-linux"
+version = "0.39.0"
+source = "git+https://github.com/mytop-project/windowcast?rev=5a1282c1e0c3f56051f124527b8ccdef23637d4e#5a1282c1e0c3f56051f124527b8ccdef23637d4e"
+dependencies = [
+ "evdev",
+ "libpulse-binding",
+ "rustix 1.1.6",
+ "serde_json",
+ "thiserror 1.0.69",
+ "tokio",
+ "wayland-client",
+ "wayland-protocols",
+ "wayland-protocols-misc",
+ "wayland-protocols-wlr",
+ "windowcast-host",
+ "windowcast-protocol",
+ "windowcast-rdp",
+ "xkbcommon",
+]
+
+[[package]]
 name = "windowcast-agent-windows"
-version = "0.38.0"
-source = "git+https://github.com/mytop-project/windowcast?rev=37e2e432d565e94a83e49ea064283fbc661c2ef0#37e2e432d565e94a83e49ea064283fbc661c2ef0"
+version = "0.39.0"
+source = "git+https://github.com/mytop-project/windowcast?rev=5a1282c1e0c3f56051f124527b8ccdef23637d4e#5a1282c1e0c3f56051f124527b8ccdef23637d4e"
 dependencies = [
  "tokio",
  "vigem-client",
@@ -8869,16 +8957,16 @@ dependencies = [
 
 [[package]]
 name = "windowcast-discovery"
-version = "0.38.0"
-source = "git+https://github.com/mytop-project/windowcast?rev=37e2e432d565e94a83e49ea064283fbc661c2ef0#37e2e432d565e94a83e49ea064283fbc661c2ef0"
+version = "0.39.0"
+source = "git+https://github.com/mytop-project/windowcast?rev=5a1282c1e0c3f56051f124527b8ccdef23637d4e#5a1282c1e0c3f56051f124527b8ccdef23637d4e"
 dependencies = [
  "thiserror 1.0.69",
 ]
 
 [[package]]
 name = "windowcast-host"
-version = "0.38.0"
-source = "git+https://github.com/mytop-project/windowcast?rev=37e2e432d565e94a83e49ea064283fbc661c2ef0#37e2e432d565e94a83e49ea064283fbc661c2ef0"
+version = "0.39.0"
+source = "git+https://github.com/mytop-project/windowcast?rev=5a1282c1e0c3f56051f124527b8ccdef23637d4e#5a1282c1e0c3f56051f124527b8ccdef23637d4e"
 dependencies = [
  "async-trait",
  "audiopus_sys",
@@ -8891,11 +8979,11 @@ dependencies = [
  "tracing",
  "windowcast-accounts",
  "windowcast-discovery",
- "windowcast-identity 0.38.0",
- "windowcast-pairing 0.38.0",
+ "windowcast-identity 0.39.0",
+ "windowcast-pairing 0.39.0",
  "windowcast-protocol",
  "windowcast-pty",
- "windowcast-rendezvous 0.38.0",
+ "windowcast-rendezvous 0.39.0",
  "windowcast-transport",
 ]
 
@@ -8911,8 +8999,8 @@ dependencies = [
 
 [[package]]
 name = "windowcast-identity"
-version = "0.38.0"
-source = "git+https://github.com/mytop-project/windowcast?rev=37e2e432d565e94a83e49ea064283fbc661c2ef0#37e2e432d565e94a83e49ea064283fbc661c2ef0"
+version = "0.39.0"
+source = "git+https://github.com/mytop-project/windowcast?rev=5a1282c1e0c3f56051f124527b8ccdef23637d4e#5a1282c1e0c3f56051f124527b8ccdef23637d4e"
 dependencies = [
  "ed25519-dalek 2.2.0",
  "rand_core 0.6.4",
@@ -8936,8 +9024,8 @@ dependencies = [
 
 [[package]]
 name = "windowcast-pairing"
-version = "0.38.0"
-source = "git+https://github.com/mytop-project/windowcast?rev=37e2e432d565e94a83e49ea064283fbc661c2ef0#37e2e432d565e94a83e49ea064283fbc661c2ef0"
+version = "0.39.0"
+source = "git+https://github.com/mytop-project/windowcast?rev=5a1282c1e0c3f56051f124527b8ccdef23637d4e#5a1282c1e0c3f56051f124527b8ccdef23637d4e"
 dependencies = [
  "hkdf 0.12.4",
  "hmac 0.12.1",
@@ -8945,14 +9033,14 @@ dependencies = [
  "sha2 0.10.9",
  "spake2",
  "thiserror 1.0.69",
- "windowcast-identity 0.38.0",
+ "windowcast-identity 0.39.0",
  "zeroize",
 ]
 
 [[package]]
 name = "windowcast-protocol"
-version = "0.38.0"
-source = "git+https://github.com/mytop-project/windowcast?rev=37e2e432d565e94a83e49ea064283fbc661c2ef0#37e2e432d565e94a83e49ea064283fbc661c2ef0"
+version = "0.39.0"
+source = "git+https://github.com/mytop-project/windowcast?rev=5a1282c1e0c3f56051f124527b8ccdef23637d4e#5a1282c1e0c3f56051f124527b8ccdef23637d4e"
 dependencies = [
  "bincode",
  "serde",
@@ -8961,16 +9049,16 @@ dependencies = [
 
 [[package]]
 name = "windowcast-pty"
-version = "0.38.0"
-source = "git+https://github.com/mytop-project/windowcast?rev=37e2e432d565e94a83e49ea064283fbc661c2ef0#37e2e432d565e94a83e49ea064283fbc661c2ef0"
+version = "0.39.0"
+source = "git+https://github.com/mytop-project/windowcast?rev=5a1282c1e0c3f56051f124527b8ccdef23637d4e#5a1282c1e0c3f56051f124527b8ccdef23637d4e"
 dependencies = [
  "portable-pty",
 ]
 
 [[package]]
 name = "windowcast-rdp"
-version = "0.38.0"
-source = "git+https://github.com/mytop-project/windowcast?rev=37e2e432d565e94a83e49ea064283fbc661c2ef0#37e2e432d565e94a83e49ea064283fbc661c2ef0"
+version = "0.39.0"
+source = "git+https://github.com/mytop-project/windowcast?rev=5a1282c1e0c3f56051f124527b8ccdef23637d4e#5a1282c1e0c3f56051f124527b8ccdef23637d4e"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -9015,8 +9103,8 @@ dependencies = [
 
 [[package]]
 name = "windowcast-rendezvous"
-version = "0.38.0"
-source = "git+https://github.com/mytop-project/windowcast?rev=37e2e432d565e94a83e49ea064283fbc661c2ef0#37e2e432d565e94a83e49ea064283fbc661c2ef0"
+version = "0.39.0"
+source = "git+https://github.com/mytop-project/windowcast?rev=5a1282c1e0c3f56051f124527b8ccdef23637d4e#5a1282c1e0c3f56051f124527b8ccdef23637d4e"
 dependencies = [
  "ed25519-dalek 2.2.0",
  "rand_core 0.6.4",
@@ -9031,8 +9119,8 @@ dependencies = [
 
 [[package]]
 name = "windowcast-secure-helper"
-version = "0.38.0"
-source = "git+https://github.com/mytop-project/windowcast?rev=37e2e432d565e94a83e49ea064283fbc661c2ef0#37e2e432d565e94a83e49ea064283fbc661c2ef0"
+version = "0.39.0"
+source = "git+https://github.com/mytop-project/windowcast?rev=5a1282c1e0c3f56051f124527b8ccdef23637d4e#5a1282c1e0c3f56051f124527b8ccdef23637d4e"
 dependencies = [
  "bincode",
  "serde",
@@ -9042,8 +9130,8 @@ dependencies = [
 
 [[package]]
 name = "windowcast-transport"
-version = "0.38.0"
-source = "git+https://github.com/mytop-project/windowcast?rev=37e2e432d565e94a83e49ea064283fbc661c2ef0#37e2e432d565e94a83e49ea064283fbc661c2ef0"
+version = "0.39.0"
+source = "git+https://github.com/mytop-project/windowcast?rev=5a1282c1e0c3f56051f124527b8ccdef23637d4e#5a1282c1e0c3f56051f124527b8ccdef23637d4e"
 dependencies = [
  "async-trait",
  "bytes",
@@ -9056,10 +9144,10 @@ dependencies = [
  "tracing",
  "webrtc",
  "windowcast-accounts",
- "windowcast-identity 0.38.0",
- "windowcast-pairing 0.38.0",
+ "windowcast-identity 0.39.0",
+ "windowcast-pairing 0.39.0",
  "windowcast-protocol",
- "windowcast-rendezvous 0.38.0",
+ "windowcast-rendezvous 0.39.0",
 ]
 
 [[package]]
@@ -9513,7 +9601,7 @@ dependencies = [
  "flate2",
  "iso7816",
  "iso7816-tlv",
- "num-derive",
+ "num-derive 0.5.1",
  "num-traits",
  "picky",
  "picky-asn1-x509",
@@ -9679,6 +9767,16 @@ name = "xcursor"
 version = "0.3.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "163b33ed8786455e2fa5d72f554057ce3f3182425434f756cd39c99839d88e23"
+
+[[package]]
+name = "xkbcommon"
+version = "0.8.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "8d66ca9352cbd4eecbbc40871d8a11b4ac8107cfc528a6e14d7c19c69d0e1ac9"
+dependencies = [
+ "libc",
+ "xkeysym",
+]
 
 [[package]]
 name = "xkbcommon-dl"

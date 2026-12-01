@@ -2,6 +2,8 @@
 //! (docs/DESIGN.md). Run without arguments it serves paired handhelds.
 
 mod commands;
+#[cfg(all(target_os = "linux", feature = "granted-windowcast"))]
+mod granted_windowcast;
 
 use std::sync::Arc;
 
@@ -11,6 +13,19 @@ fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     if matches!(args.first().map(String::as_str), Some("-h" | "--help" | "help")) {
         print!("{}", commands::help());
+        #[cfg(all(target_os = "linux", feature = "granted-windowcast"))]
+        println!("  {}", granted_windowcast::USAGE);
+        return;
+    }
+    if args.first().map(String::as_str) == Some("share-granted-window") {
+        #[cfg(all(target_os = "linux", feature = "granted-windowcast"))]
+        let result = granted_windowcast::run(&args[1..]);
+        #[cfg(not(all(target_os = "linux", feature = "granted-windowcast")))]
+        let result: Result<(), String> = Err("Granted window sharing requires the Linux granted-windowcast feature".into());
+        if let Err(error) = result {
+            eprintln!("droidtop-agent: {error}");
+            std::process::exit(1);
+        }
         return;
     }
     // Service mode runs before the agent's state is opened: its elevated copy

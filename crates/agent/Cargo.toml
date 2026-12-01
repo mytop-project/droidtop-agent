@@ -20,3 +20,13 @@ droidtop-agent-saves.workspace = true
 droidtop-agent-pair.workspace = true
 droidtop-agent-contexts.workspace = true
 serde_json.workspace = true
+
+[features]
+granted-windowcast = ["dep:libc", "dep:tokio", "dep:windowcast-agent-linux", "dep:windowcast-host", "dep:windowcast-identity"]
+
+[target.'cfg(target_os = "linux")'.dependencies]
+libc = { version = "0.2", optional = true }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "time"], optional = true }
+windowcast-agent-linux = { workspace = true, optional = true }
+windowcast-host = { workspace = true, optional = true }
+windowcast-identity = { workspace = true, optional = true }

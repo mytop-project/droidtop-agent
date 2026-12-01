@@ -105,6 +105,17 @@ too.
 
 ## Install on Linux
 
+For the native Mytop compositor, an agent built with `--features granted-windowcast` can
+serve one approved window. Set the compositor's `--capture-client` to a fixed executable
+wrapper that starts `droidtop-agent share-granted-window --listen ADDRESS:PORT --state DIRECTORY`.
+Use a specific local IP and port and an absolute directory containing an existing Windowcast
+identity and trusted-device list. The compositor supplies the private Wayland socket when
+you approve a window. Without that socket the command fails.
+
+The command offers H.264 video to previously trusted devices. It closes pairing and refuses
+remote commands. This path supplies no audio, input or desktop capture. It exits when the
+grant is revoked or the one-use window stream ends.
+
 Every release carries four ways to install it (x86_64 and aarch64, 64-bit
 Linux with glibc 2.39 or newer), each with its SHA-256 in `SHA256SUMS`:
 
