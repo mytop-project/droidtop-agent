@@ -56,10 +56,9 @@ jobs:
 
       - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2
 
-      # The stream crate's test runs windowcast's host, which links libpam.
-      - name: Install libpam for the stream test
-        if: matrix.system == 'linux-x86_64'
-        run: sudo apt-get update && sudo apt-get install -y libpam0g-dev
+      - name: Install Linux Windowcast dependencies
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libwayland-dev libxkbcommon-dev libpulse-dev pkg-config libpam0g-dev libkrb5-dev
 
       - name: Format check
         if: runner.os == 'Linux'
@@ -98,7 +97,11 @@ jobs:
               (cd "bundle-$system" && ditto -c -k --keepParent droidtop-agent.app "../dist/droidtop-agent-$system.app.zip")
             fi
           }
-          cargo build --release -p droidtop-agent -p droidtop-agent-app
+          features=()
+          if [ "${SYSTEM%%-*}" = linux ]; then
+            features+=(--features droidtop-agent/granted-windowcast)
+          fi
+          cargo build --release -p droidtop-agent -p droidtop-agent-app "${features[@]}"
           place target/release "$SYSTEM"
           # Service mode's secure-screen helper (docs/DESIGN.md section 19): windowcast's
           # own program at the windowcast this workspace pins, shipped beside the agent.

@@ -113,8 +113,9 @@ too.
 
 ## Install on Linux
 
-For the native Mytop compositor, an agent built with `--features granted-windowcast` can
-serve one approved window. Set the compositor's `--capture-client` to a fixed executable
+For the native Mytop compositor, the Linux release build can serve one approved window.
+When compiling the agent yourself, enable `--features granted-windowcast`. Set the
+compositor's `--capture-client` to a fixed executable
 wrapper that starts `droidtop-agent share-granted-window --listen ADDRESS:PORT --state DIRECTORY`.
 Use a specific local IP and port and an absolute directory containing an existing Windowcast
 identity and trusted-device list. The compositor supplies the private Wayland socket when

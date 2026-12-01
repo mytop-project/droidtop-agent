@@ -14,9 +14,9 @@ license: GPL-3.0-only
 description: |-
   Keeps this computer in step with droidtop on a handheld
   droidtop-agent syncs game saves, the game library and plugin data between
-  this computer and handhelds running droidtop. It does not stream or
-  control the computer, and needs no VPN. droidtop-agent-app is its window
-  and tray icon.
+  this computer and handhelds running droidtop. It can share video of one
+  window approved in a native Mytop session. droidtop-agent-app is its
+  window and tray icon.
 contents:
   - src: ${STAGE}/bin/droidtop-agent
     dst: /usr/bin/droidtop-agent
@@ -35,17 +35,25 @@ overrides:
     depends:
       - libc6 (>= ${GLIBC_MIN})
       - libgcc-s1
+      - libstdc++6
+      - libpulse0
+      - libpam0g
+      - libgssapi-krb5-2
+      - libxkbcommon0
     recommends:
       - libgl1
       - libegl1
-      - libxkbcommon0
       - libwayland-client0
   rpm:
     depends:
       - glibc >= ${GLIBC_MIN}
       - libgcc
+      - libstdc++
+      - pulseaudio-libs
+      - pam
+      - krb5-libs
+      - libxkbcommon
     recommends:
       - mesa-libGL
       - mesa-libEGL
-      - libxkbcommon
       - libwayland-client
