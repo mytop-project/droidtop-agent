@@ -13,6 +13,12 @@ use windowcast_identity::{HOST_IDENTITY_FILE, HOST_TRUST_FILE};
 pub const USAGE: &str = "droidtop-agent share-granted-window --listen ADDRESS:PORT --state DIRECTORY";
 
 pub fn run(args: &[String]) -> Result<(), String> {
+    if matches!(args, [flag] if matches!(flag.as_str(), "-h" | "--help")) {
+        println!("{USAGE}");
+        println!("Share the window granted by the compositor with previously trusted devices.");
+        println!("Use a specific local IP address and a nonzero port, and an absolute host state directory.");
+        return Ok(());
+    }
     let [listen_flag, address, state_flag, directory] = args else { return Err(USAGE.into()) };
     if listen_flag != "--listen" || state_flag != "--state" {
         return Err(USAGE.into());
