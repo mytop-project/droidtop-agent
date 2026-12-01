@@ -2,8 +2,9 @@ droidtop-agent for Linux
 ========================
 
 A small program for this computer that keeps it in step with droidtop on a
-handheld: saves, the game library, plugin data. It does not stream or control
-the computer (that is windowcast), and it never needs a VPN.
+handheld: saves, the game library, plugin data. In a native Mytop desktop
+session, the command line can share video from one window you approve.
+See the project's Linux installation guide for Windowcast setup.
 
 In this package
   bin/droidtop-agent       the command line and the background service
@@ -29,7 +30,10 @@ Without installing: run bin/droidtop-agent-app straight from this folder.
 
 Needs a 64-bit Linux with glibc @GLIBC@ or newer. The window needs a graphical
 session (Wayland or X11); the tray icon appears where the desktop shows
-StatusNotifier icons. The agent listens on port 47610 (TCP and UDP) on the
+StatusNotifier icons. The portable command-line binary also needs the system
+runtime libraries for PulseAudio, XKB, PAM, Kerberos GSSAPI and C++. The .deb
+and .rpm declare these dependencies for their package managers.
+The agent listens on port 47610 (TCP and UDP) on the
 local network and UDP 47611 for WireGuard.
 
 https://github.com/mytop-project/droidtop-agent
