@@ -97,9 +97,8 @@ fn inherited_grant() -> Result<UnixStream, String> {
     let mut socket_type: libc::c_int = 0;
     let mut len = std::mem::size_of_val(&socket_type) as libc::socklen_t;
     // SAFETY: getsockopt writes at most the declared length to a live integer.
-    let status = unsafe {
-        libc::getsockopt(duplicate, libc::SOL_SOCKET, libc::SO_TYPE, (&mut socket_type as *mut libc::c_int).cast(), &mut len)
-    };
+    let status =
+        unsafe { libc::getsockopt(duplicate, libc::SOL_SOCKET, libc::SO_TYPE, (&mut socket_type as *mut libc::c_int).cast(), &mut len) };
     if status != 0 || socket_type != libc::SOCK_STREAM || socket.peer_addr().is_err() {
         return Err("The compositor grant must be a connected Unix stream socket".into());
     }

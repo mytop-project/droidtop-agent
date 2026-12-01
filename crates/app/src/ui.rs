@@ -1056,10 +1056,13 @@ impl App {
                             ui.label(pretty_stamp(&c.stamp));
                             ui.label(format!("{} files", c.files));
                             ui.horizontal(|ui| {
-                                if ui.add_enabled(
-                                    !self.restoring_saves.load(std::sync::atomic::Ordering::Relaxed),
-                                    egui::Button::new("Restore").small(),
-                                ).clicked() {
+                                if ui
+                                    .add_enabled(
+                                        !self.restoring_saves.load(std::sync::atomic::Ordering::Relaxed),
+                                        egui::Button::new("Restore").small(),
+                                    )
+                                    .clicked()
+                                {
                                     self.save_restore_confirmation = Some((key.to_string(), c.path.clone()));
                                 }
                                 if ui.small_button("Open folder").clicked() {

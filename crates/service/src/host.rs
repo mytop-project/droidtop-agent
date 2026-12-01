@@ -68,7 +68,10 @@ impl crate::launch::Watch for Watching<'_> {
         let hosting = self.agent.streamer.ensure(&self.agent.store.dirs.computer)?;
         if hosting == droidtop_agent_stream::Hosting::Elsewhere {
             if sharing == crate::sharing::Sharing::Games {
-                return Err(format!("Another program is using Windowcast port {}. Close it so Droidtop Agent can restrict sharing to this game.", droidtop_agent_stream::PORT));
+                return Err(format!(
+                    "Another program is using Windowcast port {}. Close it so Droidtop Agent can restrict sharing to this game.",
+                    droidtop_agent_stream::PORT
+                ));
             }
             self.agent.events.info(
                 "stream",
