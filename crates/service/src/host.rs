@@ -53,7 +53,7 @@ impl crate::launch::Watch for Watching<'_> {
             return Err(format!("this computer streams through windowcast only, not {:?}", self.ask.via));
         }
         if !droidtop_agent_stream::supported() {
-            return Err("droidtop-agent streams from Windows only for now".into());
+            return Err(droidtop_agent_stream::remote_play_unavailable().into());
         }
         let viewer = PeerId::from_hex(&self.ask.viewer).map_err(|_| "the handheld named no viewer windowcast can trust".to_string())?;
         self.agent.store.set_viewer(self.peer, &viewer).map_err(|e| format!("could not trust the handheld's viewer ({e})"))?;

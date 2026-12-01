@@ -493,7 +493,7 @@ impl App {
     fn streaming(&mut self, ui: &mut egui::Ui, service: &Service, devices: &[droidtop_agent_store::Device]) {
         ui.strong("Streaming games");
         if !droidtop_agent_stream::supported() {
-            ui.label("This computer cannot stream games to a handheld yet: droidtop-agent streams from Windows only.");
+            ui.label(droidtop_agent_stream::remote_play_unavailable());
             return;
         }
         let allowed: Vec<&str> = devices.iter().filter(|d| d.viewer.is_some()).map(|d| d.name.as_str()).collect();

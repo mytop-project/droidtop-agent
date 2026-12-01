@@ -51,6 +51,17 @@ pub const fn supported() -> bool {
     cfg!(windows)
 }
 
+/// Explains why the handheld's launch-and-stream operation is unavailable.
+pub fn remote_play_unavailable() -> &'static str {
+    if cfg!(target_os = "linux") {
+        "Handheld remote play is Windows only. A native Mytop session can share an approved window as video."
+    } else if cfg!(target_os = "macos") {
+        "Handheld remote play is Windows only. Droidtop Agent supports library and save sync on macOS."
+    } else {
+        "Handheld remote play is Windows only."
+    }
+}
+
 /// Who serves windowcast's port on this computer once [`Streamer::ensure`]
 /// returned.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -213,7 +224,7 @@ impl Streamer {
 
     #[cfg(not(windows))]
     pub fn serve_carried(&self, _data_dir: &Path, _carried: Carried, _first: Vec<u8>, _address: String) -> Result<(), String> {
-        Err("droidtop-agent streams from Windows only for now".into())
+        Err(remote_play_unavailable().into())
     }
 
     /// In words, for the window and the log: whether it serves, and why it
@@ -221,7 +232,7 @@ impl Streamer {
     pub fn status(&self) -> String {
         match &*self.state.lock().unwrap_or_else(|e| e.into_inner()) {
             State::Off if supported() => "not started: it starts when a handheld asks to watch a game".into(),
-            State::Off => "this computer cannot stream yet (Windows only)".into(),
+            State::Off => remote_play_unavailable().into(),
             State::Serving => format!("streaming host on port {PORT}"),
             State::Stopped(why) => format!("the streaming host stopped: {why}"),
         }
@@ -293,7 +304,7 @@ fn start(data_dir: &Path, state: Arc<Mutex<State>>) -> Result<Started, String> {
 
 #[cfg(not(windows))]
 fn start(_data_dir: &Path, _state: Arc<Mutex<State>>) -> Result<Started, String> {
-    Err("this computer cannot stream a game yet: droidtop-agent streams from Windows only".into())
+    Err(remote_play_unavailable().into())
 }
 
 // On Windows the host really starts, which a unit test cannot do here.
