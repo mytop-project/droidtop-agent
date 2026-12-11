@@ -23,12 +23,14 @@ step with [droidtop](https://github.com/mytop-project/droidtop) on a handheld:
   <context>` installs it, checked against the digest the plugin names.
   `droidtop-agent contexts add <program>` adds one by hand.
 
-- **Streaming a game.** On Windows, when the handheld asks to play a game
-  on this computer and watch it, the agent starts the game and streams
+- **Streaming a game.** On Windows and Linux, when the handheld asks to play
+  a game on this computer and watch it, the agent starts the game and streams
   its window, with its sound and gamepads, through the
   [windowcast](https://github.com/mytop-project/windowcast) library it embeds.
   The handheld must be allowed to start games here (Settings, Offered,
-  Starting games here). Gamepads need the ViGEmBus driver.
+  Starting games here). On Windows, gamepads need the ViGEmBus driver. On
+  Linux it streams from KDE Plasma or a wlroots desktop such as sway, from
+  the agent running in your signed-in desktop session.
 
 ### Windowcast support by platform
 

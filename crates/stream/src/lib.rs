@@ -11,8 +11,9 @@
 //! pairing stays closed: a handheld's viewer is trusted because the agent
 //! pinned it for a paired handheld that may start games here.
 //!
-//! Windows only for now: windowcast's Linux host needs a wlroots compositor
-//! and PulseAudio, and there is no macOS host.
+//! On Windows and, in builds with the `linux-host` feature, on Linux, where
+//! windowcast's host follows the desktop it finds (KDE Plasma through KWin,
+//! or a wlroots compositor such as sway). There is no macOS host yet.
 
 use std::path::Path;
 use std::sync::mpsc::{Receiver, Sender};
@@ -20,7 +21,7 @@ use std::sync::{Arc, Mutex};
 
 // The agent's tunnel as windowcast's carrier (mytop-project/tracker#113); also
 // built for its tests on Linux x86_64, where nothing serves it.
-#[cfg(any(windows, all(test, target_os = "linux", target_arch = "x86_64")))]
+#[cfg(any(hosts, all(test, target_os = "linux", target_arch = "x86_64")))]
 pub mod carried;
 
 /// The port windowcast's host listens on, the one a handheld assumes when the
@@ -48,17 +49,17 @@ impl Carried {
 
 /// Whether this build can host a stream on this system.
 pub const fn supported() -> bool {
-    cfg!(windows)
+    cfg!(hosts)
 }
 
 /// Explains why the handheld's launch-and-stream operation is unavailable.
 pub fn remote_play_unavailable() -> &'static str {
     if cfg!(target_os = "linux") {
-        "Handheld remote play is Windows only. A native Mytop session can share an approved window as video."
+        "This build of Droidtop Agent has no streaming host for handheld remote play. A native Mytop session can share an approved window as video."
     } else if cfg!(target_os = "macos") {
-        "Handheld remote play is Windows only. Droidtop Agent supports library and save sync on macOS."
+        "Handheld remote play is not available on macOS yet. Droidtop Agent supports library and save sync on macOS."
     } else {
-        "Handheld remote play is Windows only."
+        "Handheld remote play is not available on this system."
     }
 }
 
@@ -75,7 +76,7 @@ pub enum Hosting {
 }
 
 #[derive(Debug, Clone)]
-#[cfg_attr(not(windows), allow(dead_code))]
+#[cfg_attr(not(hosts), allow(dead_code))]
 enum State {
     Off,
     Serving,
@@ -103,12 +104,12 @@ pub struct Streamer {
     /// The serving host: its control (who is connected and what each
     /// watches), its windows, and the runtime it runs on, which a stream
     /// carried by the agent's tunnel uses too.
-    #[cfg(windows)]
+    #[cfg(hosts)]
     serving: Mutex<Option<Serving>>,
 }
 
 /// What the embedded host serves with, kept for a carried stream.
-#[cfg(windows)]
+#[cfg(hosts)]
 #[derive(Clone)]
 struct Serving {
     control: Arc<windowcast_host::HostControl>,
@@ -126,7 +127,7 @@ impl Streamer {
     pub fn new() -> Self {
         Streamer {
             state: Arc::new(Mutex::new(State::Off)),
-            #[cfg(windows)]
+            #[cfg(hosts)]
             serving: Mutex::new(None),
         }
     }
@@ -141,7 +142,7 @@ impl Streamer {
         }
         let hosting = match start(data_dir, Arc::clone(&self.state))? {
             Started::Here(_serving) => {
-                #[cfg(windows)]
+                #[cfg(hosts)]
                 {
                     *self.serving.lock().unwrap_or_else(|e| e.into_inner()) = Some(_serving);
                 }
@@ -158,7 +159,7 @@ impl Streamer {
     /// mytop-project/tracker#116); empty takes the limit away. Sessions it starts
     /// after this use it. Nothing to do where this process does not serve.
     pub fn limit_viewer(&self, viewer: &str, globs: Vec<String>) -> Result<(), String> {
-        #[cfg(windows)]
+        #[cfg(hosts)]
         {
             let peer = windowcast_identity::PeerId::from_hex(viewer).map_err(|e| format!("not a viewer id ({e})"))?;
             if let Some(serving) = self.serving.lock().unwrap_or_else(|e| e.into_inner()).as_ref() {
@@ -166,7 +167,7 @@ impl Streamer {
             }
             Ok(())
         }
-        #[cfg(not(windows))]
+        #[cfg(not(hosts))]
         {
             let _ = (viewer, globs);
             Ok(())
@@ -176,7 +177,7 @@ impl Streamer {
     /// The viewers connected to the embedded host now; none while it does not
     /// serve here (another program on the port serves its own).
     pub fn watching(&self) -> Vec<Watcher> {
-        #[cfg(windows)]
+        #[cfg(hosts)]
         {
             if !matches!(*self.state.lock().unwrap_or_else(|e| e.into_inner()), State::Serving) {
                 return Vec::new();
@@ -198,7 +199,7 @@ impl Streamer {
             out.sort_by_key(|w| std::cmp::Reverse(w.for_secs));
             out
         }
-        #[cfg(not(windows))]
+        #[cfg(not(hosts))]
         Vec::new()
     }
 
@@ -209,7 +210,7 @@ impl Streamer {
     /// so it runs on the tunnel session's own thread. Only this process's
     /// host can serve it: another program on windowcast's port has its own
     /// listener and no way in to the tunnel.
-    #[cfg(windows)]
+    #[cfg(hosts)]
     pub fn serve_carried(&self, data_dir: &Path, carried: Carried, first: Vec<u8>, address: String) -> Result<(), String> {
         if self.ensure(data_dir)? == Hosting::Elsewhere {
             return Err(format!(
@@ -222,7 +223,7 @@ impl Streamer {
         serving.runtime.block_on(carried::serve(carried, first, address, serving.control, serving.source))
     }
 
-    #[cfg(not(windows))]
+    #[cfg(not(hosts))]
     pub fn serve_carried(&self, _data_dir: &Path, _carried: Carried, _first: Vec<u8>, _address: String) -> Result<(), String> {
         Err(remote_play_unavailable().into())
     }
@@ -242,19 +243,20 @@ impl Streamer {
 /// What [`start`] found: its own host, with the control the window reads, or
 /// another program already on the port.
 enum Started {
-    #[cfg(windows)]
+    #[cfg(hosts)]
     Here(Serving),
-    #[cfg(not(windows))]
+    #[cfg(not(hosts))]
     #[allow(dead_code)]
     Here(()),
-    #[cfg_attr(not(windows), allow(dead_code))]
+    #[cfg_attr(not(hosts), allow(dead_code))]
     Elsewhere,
 }
 
+/// This computer's windows, as windowcast's host captures them: games at
+/// 60 frames a second, which the host steps down when the link is thin.
 #[cfg(windows)]
-fn start(data_dir: &Path, state: Arc<Mutex<State>>) -> Result<Started, String> {
+fn window_source() -> Result<Arc<dyn windowcast_host::WindowSource>, String> {
     use windowcast_agent_windows::{Options, WindowsSource};
-    use windowcast_host::{HostConfig, HostControl};
 
     // Captures and injected input are in physical pixels; a process that is
     // not DPI-aware gets a scaled view of a scaled monitor. A process whose
@@ -265,14 +267,34 @@ fn start(data_dir: &Path, state: Arc<Mutex<State>>) -> Result<Started, String> {
             windows_sys::Win32::UI::HiDpi::DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2,
         );
     }
+    Ok(Arc::new(WindowsSource::new(Options { fps: 60, ..Options::default() })?))
+}
+
+/// The same on Linux: windowcast's seat source, which uses KWin's own
+/// protocols under KDE Plasma and the wlroots ones under sway and its kin.
+/// It needs the desktop session's Wayland socket, so an agent started
+/// outside a signed-in desktop says why it cannot stream.
+#[cfg(all(hosts, target_os = "linux"))]
+fn window_source() -> Result<Arc<dyn windowcast_host::WindowSource>, String> {
+    use windowcast_agent_linux::{Options, SeatSource};
+
+    let source = SeatSource::new(Options { fps: 60, ..Options::default() })
+        .map_err(|e| format!("could not reach this computer's desktop to stream it ({e})"))?;
+    eprintln!("droidtop-agent: streaming through {}", source.compositor());
+    Ok(Arc::new(source))
+}
+
+#[cfg(hosts)]
+fn start(data_dir: &Path, state: Arc<Mutex<State>>) -> Result<Started, String> {
+    use windowcast_host::{HostConfig, HostControl};
+
     let listener = match std::net::TcpListener::bind(("0.0.0.0", PORT)) {
         Ok(listener) => listener,
         Err(e) if e.kind() == std::io::ErrorKind::AddrInUse => return Ok(Started::Elsewhere),
         Err(e) => return Err(format!("could not listen on port {PORT} ({e})")),
     };
     listener.set_nonblocking(true).map_err(|e| format!("could not listen on port {PORT} ({e})"))?;
-    // Games: 60 frames a second, which the host steps down when the link is thin.
-    let source = WindowsSource::new(Options { fps: 60, ..Options::default() })?;
+    let source = window_source()?;
     let runtime = tokio::runtime::Builder::new_multi_thread()
         .enable_all()
         .thread_name("windowcast-host")
@@ -281,7 +303,6 @@ fn start(data_dir: &Path, state: Arc<Mutex<State>>) -> Result<Started, String> {
     let config = HostConfig { listen: format!("0.0.0.0:{PORT}"), pairing: false, data_dir: data_dir.to_path_buf() };
     // The host's own control, kept so the window can show who is watching.
     let control = HostControl::open(&config).map_err(|e| format!("could not start the streaming host ({e})"))?;
-    let source: Arc<dyn windowcast_host::WindowSource> = Arc::new(source);
     let kept = Serving { control: Arc::clone(&control), source: Arc::clone(&source), runtime: runtime.handle().clone() };
     let serving = control;
     std::thread::Builder::new()
@@ -302,13 +323,13 @@ fn start(data_dir: &Path, state: Arc<Mutex<State>>) -> Result<Started, String> {
     Ok(Started::Here(kept))
 }
 
-#[cfg(not(windows))]
+#[cfg(not(hosts))]
 fn start(_data_dir: &Path, _state: Arc<Mutex<State>>) -> Result<Started, String> {
     Err(remote_play_unavailable().into())
 }
 
-// On Windows the host really starts, which a unit test cannot do here.
-#[cfg(all(test, not(windows)))]
+// Where the host really starts, a unit test cannot start it.
+#[cfg(all(test, not(hosts)))]
 mod tests {
     use super::*;
 
@@ -316,8 +337,9 @@ mod tests {
     fn elsewhere_it_says_it_cannot_stream() {
         let s = Streamer::new();
         assert!(!supported());
-        assert!(s.ensure(Path::new(".")).unwrap_err().contains("Windows only"));
-        assert!(s.status().contains("Windows only"));
+        let why = remote_play_unavailable();
+        assert_eq!(s.ensure(Path::new(".")).unwrap_err(), why);
+        assert_eq!(s.status(), why);
         assert!(s.watching().is_empty());
     }
 }

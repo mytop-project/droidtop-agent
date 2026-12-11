@@ -15,6 +15,9 @@ path = "src/lib.rs"
 # Store and forward through a WebDAV share (src/webdav.rs), over mytop-net's share client. Off by default, so
 # Pythia's build does not take mytop-net; the agent and the app turn it on.
 webdav = ["dep:net-remote"]
+# windowcast's Linux streaming host (droidtop-agent-stream's `linux-host`). Off by default, so Pythia's build does
+# not take it; the agent and the app turn it on.
+linux-host = ["droidtop-agent-stream/linux-host"]
 
 [dependencies]
 net-remote = { workspace = true, optional = true }

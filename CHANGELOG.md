@@ -6,6 +6,11 @@ release carries until its number is written in.
 
 ## Unreleased
 
+- A game streams to a handheld from Linux too: the agent and the app embed windowcast's Linux host, which follows the
+  desktop it finds (KDE Plasma through KWin, or a wlroots compositor such as sway). On windowcast's protocol 17, so
+  handhelds need a droidtop build on protocol 17 as well. Pythia's build leaves the Linux host out (the stream
+  crate's `linux-host` feature). The Linux packages now depend on PipeWire's library.
+
 - An opt-in Linux command shares one compositor-granted window through Windowcast with previously
   trusted devices. It uses the inherited private capture socket and serves video only (tracker #982).
 

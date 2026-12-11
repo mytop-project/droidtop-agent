@@ -1180,7 +1180,7 @@ macOS, so nobody needs the command line.
     home, UDP 47611 away), the paired handhelds with when each was last seen
     (each can be forgotten), and how it is reached away from home. Then
     **Streaming games** (mytop-project/tracker#116): whether this computer can
-    stream (Windows only, section 22), the handhelds that can watch the
+    stream (Windows and Linux, section 22), the handhelds that can watch the
     games they start (those with a `viewer`), the streaming host's state,
     and who is watching now: each viewer connected to the embedded host
     (windowcast's `HostControl::clients` and `streams`, which the agent keeps
@@ -1896,10 +1896,13 @@ Sandustry from the owner's Windows desktop to a Retroid Pocket 5.
   run. droidtop's library sends `stream` only to an agent that states it,
   and otherwise answers `cannot_stream` without asking the computer to start
   anything.
-- **Windows only for now.** windowcast's Linux host needs a wlroots
-  compositor (sway) and PulseAudio, and would add libpulse to the agent's
-  Linux packages; there is no macOS host. Elsewhere the agent states no
-  `stream`.
+- **Windows and Linux.** On Linux the stream crate's `linux-host` feature,
+  which the agent and the app turn on and Pythia's build does not, embeds
+  windowcast's seat source: KWin's own window, screencast and input
+  protocols under KDE Plasma, the wlroots ones under sway and its kin. It
+  adds PipeWire to the agent's Linux packages, and the agent has to run in
+  the signed-in desktop session to reach its Wayland socket. There is no
+  macOS host; there the agent states no `stream`.
 - **What a handheld may watch** (mytop-project/tracker#116): every window, the
   default, or only the games it starts (`droidtop-agent sharing <id> all |
   games`, or the choice beside each handheld under Streaming games on the

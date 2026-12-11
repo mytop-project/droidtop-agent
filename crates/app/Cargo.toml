@@ -12,7 +12,7 @@ name = "droidtop-agent-app"
 path = "src/main.rs"
 
 [dependencies]
-droidtop-agent-service = { path = "../service", features = ["webdav"] }
+droidtop-agent-service = { path = "../service", features = ["webdav", "linux-host"] }
 droidtop-agent-stream = { path = "../stream" }
 droidtop-agent-store.workspace = true
 droidtop-agent-saves.workspace = true

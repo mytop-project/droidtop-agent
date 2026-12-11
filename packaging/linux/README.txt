@@ -31,7 +31,8 @@ Without installing: run bin/droidtop-agent-app straight from this folder.
 Needs a 64-bit Linux with glibc @GLIBC@ or newer. The window needs a graphical
 session (Wayland or X11); the tray icon appears where the desktop shows
 StatusNotifier icons. The portable command-line binary also needs the system
-runtime libraries for PulseAudio, XKB, PAM, Kerberos GSSAPI and C++. The .deb
+runtime libraries for PulseAudio, PipeWire, XKB, PAM, Kerberos GSSAPI and
+C++. The .deb
 and .rpm declare these dependencies for their package managers.
 The agent listens on port 47610 (TCP and UDP) on the
 local network and UDP 47611 for WireGuard.

@@ -11,9 +11,22 @@ rust-version.workspace = true
 name = "droidtop_agent_stream"
 path = "src/lib.rs"
 
+[features]
+# windowcast's Linux host (KDE Plasma through KWin, or a wlroots compositor),
+# which needs PipeWire, PAM and Wayland on the build machine. Off by default,
+# so Pythia's build does not take it; the agent and the app turn it on.
+linux-host = [
+    "dep:windowcast-host",
+    "dep:windowcast-identity",
+    "dep:windowcast-agent-linux",
+    "dep:windowcast-transport",
+    "dep:bytes",
+    "dep:tokio",
+]
+
 # windowcast's host and its Windows window source (docs/DESIGN.md section 22).
-# Only on Windows: elsewhere the crate says it cannot stream, so the Android
-# library and the macOS and Linux builds carry none of it.
+# Elsewhere the crate says it cannot stream, so the Android library and the
+# macOS build carry none of it.
 [target.'cfg(windows)'.dependencies]
 windowcast-host.workspace = true
 windowcast-identity.workspace = true
@@ -22,6 +35,14 @@ windowcast-transport.workspace = true
 bytes = "1"
 tokio = { version = "1", features = ["rt-multi-thread", "net", "io-util", "sync"] }
 windows-sys = { workspace = true, features = ["Win32_UI_HiDpi"] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+windowcast-host = { workspace = true, optional = true }
+windowcast-identity = { workspace = true, optional = true }
+windowcast-agent-linux = { workspace = true, optional = true }
+windowcast-transport = { workspace = true, optional = true }
+bytes = { version = "1", optional = true }
+tokio = { version = "1", features = ["rt-multi-thread", "net", "io-util", "sync"], optional = true }
 
 # The tunnel's join to windowcast's host (src/carried.rs) is tested on
 # Linux x86_64, with a host that has no windows: windowcast's own CI builds

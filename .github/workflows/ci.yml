@@ -58,7 +58,7 @@ jobs:
 
       - name: Install Linux Windowcast dependencies
         if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y libwayland-dev libxkbcommon-dev libpulse-dev pkg-config libpam0g-dev libkrb5-dev
+        run: sudo apt-get update && sudo apt-get install -y libwayland-dev libxkbcommon-dev libpulse-dev libpipewire-0.3-dev libclang-dev pkg-config libpam0g-dev libkrb5-dev
 
       - name: Format check
         if: runner.os == 'Linux'
