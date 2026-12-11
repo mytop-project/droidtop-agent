@@ -175,7 +175,9 @@ jobs:
         run: |
           set -eu
           sudo apt-get update
-          sudo apt-get install -y squashfs-tools zstd shellcheck desktop-file-utils
+          # PipeWire's library: the portable programs' streaming host links it, as a
+          # desktop with PipeWire has it.
+          sudo apt-get install -y squashfs-tools zstd shellcheck desktop-file-utils libpipewire-0.3-0
           shellcheck -s sh packaging/linux/*.sh
           desktop-file-validate packaging/linux/dev.droidtop.agent.desktop
 
