@@ -6,6 +6,10 @@ release carries until its number is written in.
 
 ## Unreleased
 
+- A paired handheld can watch the computer's whole desktop with no game started: mytop-sync's `watch` request (hello
+  feature `watch`), answered only for a handheld allowed to start games here and to watch every window
+  (docs/DESIGN.md section 22). Needs mytop-sync 0.3, which is not released yet.
+
 - An opt-in Linux command shares one compositor-granted window through Windowcast with previously
   trusted devices. It uses the inherited private capture socket and serves video only (tracker #982).
 

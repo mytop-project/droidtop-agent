@@ -1913,6 +1913,17 @@ Sandustry from the owner's Windows desktop to a Retroid Pocket 5.
   the computer's other applications (droidtop's Apps), which reach
   windowcast without the agent and a game's limit would refuse. Built to the
   recommendation, owner to confirm.
+- **The whole desktop** (owner, 2026-12-11, picks 2 to 4 of the Windowcast
+  task). A handheld that states nothing to start sends mytop-sync's `watch
+  {stream}` (hello feature `watch`, stated beside `stream`). The agent checks,
+  in this order: the handheld may start games here (section 17's switch;
+  `not_allowed` otherwise), it may watch every window (`games_only` for one
+  limited to its games), and the host can run; then it starts the host if it
+  is not serving, clears any game's limit on the viewer, pins the viewer as
+  for `launch_game`, and answers `watching`. The viewer then sees every
+  window and each display, which windowcast lists as display entries, and
+  drives the computer's keyboard and mouse, which is why both switches are
+  needed. Where another program serves port 47100 it is used as for a game.
 - **From away, through the agent's tunnel** (mytop-project/tracker#113; the
   owner, 2026-10-28: "Our standard carrier tunnel is also a remote
   streaming tunnel"). Each WireGuard session (section 10) carries, beside

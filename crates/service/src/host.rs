@@ -8,7 +8,7 @@ use droidtop_agent_core::context::{AdapterOffer, RecordChange, Records};
 use droidtop_agent_core::copy::{Copy, CopyFile, CopyStore};
 use droidtop_agent_core::keys::PeerId;
 use droidtop_agent_core::library::Change;
-use droidtop_agent_core::proto::{Announcements, GameRef, Launch, Offer, StreamAsk};
+use droidtop_agent_core::proto::{Announcements, GameRef, Launch, Offer, StreamAsk, Watch};
 use droidtop_agent_core::saves::{Roots, SaveSpec};
 use droidtop_agent_core::server::Host;
 use droidtop_agent_core::{Error, Result};
@@ -97,9 +97,10 @@ impl Host for Agent {
         if self.launcher.locked().is_some() {
             features.push("launch_host".into());
         }
-        // It can stream a game it starts (docs/DESIGN.md section 22).
+        // It can stream a game it starts, and its whole desktop (docs/DESIGN.md section 22).
         if droidtop_agent_stream::supported() {
             features.push("stream".into());
+            features.push("watch".into());
         }
         features
     }
@@ -140,6 +141,32 @@ impl Host for Agent {
             "launch",
             format!("{device} asked to start {:?} ({:?}){watched}: {outcome:?}", game.title, game.key),
             json!({ "peer": peer.to_hex(), "device": device, "title": game.title, "key": game.key, "stream": stream.is_some(), "outcome": outcome }),
+        );
+        outcome
+    }
+
+    /// The whole desktop, with no game started (docs/DESIGN.md section 22):
+    /// only for a handheld the person lets start games here and watch every
+    /// window, since its viewer then sees each display and drives the
+    /// computer's keyboard and mouse.
+    fn watch(&self, peer: &PeerId, stream: &StreamAsk) -> Watch {
+        use crate::launch::Watch as _;
+        self.store.reload_settings();
+        let outcome = if !self.store.may_launch(peer) {
+            Watch::NotAllowed
+        } else if crate::sharing::of(&self.store.dirs.config, &peer.to_hex()) == crate::sharing::Sharing::Games {
+            Watch::GamesOnly
+        } else {
+            match (Watching { agent: self, peer, ask: stream, game_windows: Vec::new() }).ready() {
+                Ok(address) => Watch::Watching { address },
+                Err(message) => Watch::Failed { message },
+            }
+        };
+        let device = self.store.device_name(peer);
+        self.events.info(
+            "watch",
+            format!("{device} asked to watch this computer's desktop: {outcome:?}"),
+            json!({ "peer": peer.to_hex(), "device": device, "outcome": outcome }),
         );
         outcome
     }
