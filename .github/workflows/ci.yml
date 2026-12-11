@@ -101,7 +101,7 @@ jobs:
           if [ "${SYSTEM%%-*}" = linux ]; then
             features+=(--features droidtop-agent/granted-windowcast)
           fi
-          cargo build --release -p droidtop-agent -p droidtop-agent-app "${features[@]}"
+          cargo build --release -p droidtop-agent -p droidtop-agent-app ${features[@]+"${features[@]}"}
           place target/release "$SYSTEM"
           # Service mode's secure-screen helper (docs/DESIGN.md section 19): windowcast's
           # own program at the windowcast this workspace pins, shipped beside the agent.
