@@ -175,9 +175,9 @@ jobs:
         run: |
           set -eu
           sudo apt-get update
-          # PipeWire's library: the portable programs' streaming host links it, as a
-          # desktop with PipeWire has it.
-          sudo apt-get install -y squashfs-tools zstd shellcheck desktop-file-utils libpipewire-0.3-0
+          # PulseAudio's and PipeWire's libraries: the portable programs' streaming host links them, as a
+          # desktop has them.
+          sudo apt-get install -y squashfs-tools zstd shellcheck desktop-file-utils libpulse0 libpipewire-0.3-0
           shellcheck -s sh packaging/linux/*.sh
           desktop-file-validate packaging/linux/dev.droidtop.agent.desktop
 
@@ -194,6 +194,15 @@ jobs:
           cp "built/droidtop-agent-app-$SYSTEM" bins/droidtop-agent-app
           chmod +x bins/*
           sh packaging/linux/build.sh --arch "$ARCH" --bins bins --out linux --release "$RUN"
+          # What each program needs from the system, in the log, and none missing.
+          for b in bins/*; do
+            echo "$b:"
+            ldd "$b"
+            if ldd "$b" | grep -q 'not found'; then
+              echo "$b needs a library this runner lacks" >&2
+              exit 1
+            fi
+          done
 
       - name: Install and remove it again (tarball and single file)
         run: sh packaging/linux/test.sh linux "${{ matrix.arch }}"
