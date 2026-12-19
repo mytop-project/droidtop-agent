@@ -1,0 +1,10 @@
+Pin the portable Windows comparison cancellation correction
+
+Keep the sync family coherent at the same patch version and select the
+bounded-I/O correction caught by shared-library Windows CI. All other
+resolved dependencies remain unchanged.
+
+Needs a rig check
+Covered by shared comparison cancellation checks after remote CI; no device run.
+
+Changelog: none

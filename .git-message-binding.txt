@@ -1,0 +1,25 @@
+Bind prepared pairing work to its native comparison generation
+
+Expose prepare_pick and prepare_confirm(expected_code=None), returning
+one-shot Pick/Confirmation objects whose finish work releases the GIL
+outside the caller's ownership lock. Validate the observed comparison
+code atomically before taking it. Scoped cancellation and generation
+checks keep old workers from changing newer comparisons.
+
+Retain sync-pair's cancellation handle after confirmation takes ownership,
+so Stop interrupts a pending answer rather than waiting two minutes.
+The shared commit mutex orders cancellation against local identity pinning;
+a completed pairing still returns its truthful name if persistence won.
+Pin the sync family coherently and update only its lock entries. Preserve
+legacy pick/confirm entry points. Native unit and wheel smoke tests cover
+scoped cancellation, stale publication, changed codes and one-shot work.
+Source formatting/diff checks pass; remote CI only, no local build/run.
+
+Needs a rig check
+After library, binding and Pythia CI pass, stop during comparison startup
+and during confirmation, then start a new attempt. Old work must not change
+its code or phase. Verify cancelled local commits leave no device record,
+and an already committed pairing is reported truthfully. Device testing
+remains paused.
+
+Changelog: fix
