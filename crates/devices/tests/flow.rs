@@ -209,7 +209,7 @@ fn list_invite_compare_accept_and_forget() {
     assert_eq!(grants.get("stream-windows"), Some(&false));
     assert!(call(&c, "SetGrant", &(laptop.as_str(), "everything", true)).unwrap_err().to_string().contains("InvalidArgument"));
     call(&c, "Forget", &(laptop.as_str(),)).unwrap();
-    assert_eq!(fake.forgotten.lock().unwrap().as_slice(), [laptop.clone()]);
+    assert_eq!(fake.forgotten.lock().unwrap().as_slice(), std::slice::from_ref(&laptop));
     wait_for(&c, "forgotten", |c| prop::<Vec<HashMap<String, OwnedValue>>>(c, "Paired").is_empty());
     assert!(call(&c, "Forget", &(laptop.as_str(),)).unwrap_err().to_string().contains("NotFound"));
     // KDE Connect actions say plainly that KDE Connect has not paired.
