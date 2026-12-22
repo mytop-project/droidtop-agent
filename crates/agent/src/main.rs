@@ -2,6 +2,8 @@
 //! (docs/DESIGN.md). Run without arguments it serves paired handhelds.
 
 mod commands;
+#[cfg(target_os = "linux")]
+mod devices_service;
 #[cfg(all(target_os = "linux", feature = "granted-windowcast"))]
 mod granted_windowcast;
 

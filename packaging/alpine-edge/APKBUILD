@@ -1,0 +1,29 @@
+# The Onii Rainbow agent for Alpine edge (Nura edge, the OnePlus 6T; tracker #1012 stage 1): droidtop-agent with
+# the Devices page's service (com.oniimediaworks.rainbow.Devices1). Built only in CI from the checked-out tree in
+# $_srcroot (.github/workflows/devices.yml).
+pkgname=onii-rainbow-agent
+pkgver=0.1.0
+pkgrel=${_pkgrel:-0}
+pkgdesc="Onii Rainbow agent: device pairing, the Devices page's service and sync with paired devices"
+url="https://github.com/mytop-project/droidtop-agent"
+arch="aarch64 x86_64"
+license="GPL-3.0-only"
+depends="dbus"
+makedepends="cargo rust clang-dev pkgconf wayland-dev libxkbcommon-dev pulseaudio-dev pipewire-dev linux-pam-dev krb5-dev openssl-dev"
+options="!check net"
+source=""
+
+build() {
+	cd "$_srcroot"
+	CARGO_TARGET_DIR="$srcdir/target" cargo build --release -p droidtop-agent
+}
+
+package() {
+	install -Dm755 "$srcdir/target/release/droidtop-agent" "$pkgdir/usr/bin/droidtop-agent"
+	install -Dm644 "$_srcroot/packaging/linux/com.oniimediaworks.rainbow.Devices1.service" \
+		"$pkgdir/usr/share/dbus-1/services/com.oniimediaworks.rainbow.Devices1.service"
+	install -Dm644 "$_srcroot/packaging/alpine-edge/onii-rainbow-agent.desktop" \
+		"$pkgdir/etc/xdg/autostart/onii-rainbow-agent.desktop"
+	install -Dm644 "$_srcroot/docs/dbus/com.oniimediaworks.rainbow.Devices1.xml" \
+		"$pkgdir/usr/share/dbus-1/interfaces/com.oniimediaworks.rainbow.Devices1.xml"
+}

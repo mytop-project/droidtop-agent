@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Onii Rainbow agent
+Comment=Pairing with your other devices and the Devices page's service
+Exec=/usr/bin/droidtop-agent run
+NoDisplay=true
+X-KDE-autostart-phase=2

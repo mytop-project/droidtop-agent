@@ -1,0 +1,3 @@
+[D-BUS Service]
+Name=com.oniimediaworks.rainbow.Devices1
+Exec=/usr/bin/droidtop-agent run

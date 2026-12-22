@@ -21,6 +21,9 @@ droidtop-agent-pair.workspace = true
 droidtop-agent-contexts.workspace = true
 serde_json.workspace = true
 
+[target.'cfg(target_os = "linux")'.dependencies.droidtop-agent-devices]
+path = "../devices"
+
 [features]
 granted-windowcast = ["dep:libc", "dep:tokio", "dep:windowcast-agent-linux", "dep:windowcast-host", "dep:windowcast-identity"]
 

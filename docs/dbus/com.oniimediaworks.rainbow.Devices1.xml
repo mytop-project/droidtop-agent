@@ -1,0 +1,103 @@
+<!DOCTYPE node PUBLIC "-//freedesktop//DTD D-BUS Object Introspection 1.0//EN"
+ "http://www.freedesktop.org/standards/dbus/1.0/introspect.dtd">
+<!--
+  SPDX-FileCopyrightText: 2026 Onii Mediaworks
+  SPDX-License-Identifier: GPL-3.0-only
+
+  com.oniimediaworks.rainbow.Devices1: the spec of record (with DEVICES1.md beside it).
+  Implemented by crates/devices; design on mytop-project/tracker#1012 (sections 5.3, 5.4, 9).
+  Login session bus, object /com/oniimediaworks/rainbow/Devices1, served once per user by the Onii Rainbow agent.
+  Every property emits PropertiesChanged with its name in invalidated_properties; read the value with Get or GetAll.
+-->
+<node name="/com/oniimediaworks/rainbow/Devices1">
+  <interface name="com.oniimediaworks.rainbow.Devices1">
+    <!-- id, name, kind (phone, tablet, computer, handheld), fingerprint (SHA-256 hex) -->
+    <property name="ThisDevice" type="a{sv}" access="read">
+      <annotation name="org.qtproject.QtDBus.QtTypeName" value="QVariantMap"/>
+    </property>
+    <!-- loading, ready, disconnected, read-failed -->
+    <property name="State" type="s" access="read"/>
+    <property name="StateMessage" type="s" access="read"/>
+    <!-- each: id, name, kind, fingerprint, connection (connected, unreachable),
+         kdeconnect (paired, pending, not-running, only), kdeconnect_id -->
+    <property name="Paired" type="aa{sv}" access="read">
+      <annotation name="org.qtproject.QtDBus.QtTypeName" value="QList&lt;QVariantMap&gt;"/>
+    </property>
+    <!-- each: id, name, kind, protocol (rainbow, kdeconnect) -->
+    <property name="Nearby" type="aa{sv}" access="read">
+      <annotation name="org.qtproject.QtDBus.QtTypeName" value="QList&lt;QVariantMap&gt;"/>
+    </property>
+    <property name="NetworkAcknowledged" type="b" access="read"/>
+    <!-- empty when there is no offer; else id, step (choose, invite, compare, progress, ended, success),
+         address, code, qr, expires (unix seconds), peer (a{sv} as in Nearby), comparison, message,
+         end (expired, cancelled, rejected, mismatch, failed) -->
+    <property name="Session" type="a{sv}" access="read">
+      <annotation name="org.qtproject.QtDBus.QtTypeName" value="QVariantMap"/>
+    </property>
+
+    <method name="Refresh"/>
+    <method name="Rename">
+      <arg name="name" type="s" direction="in"/>
+    </method>
+    <method name="AcknowledgeNetwork"/>
+    <method name="StartPairing">
+      <arg name="session" type="s" direction="out"/>
+    </method>
+    <method name="Invite">
+      <arg name="session" type="s" direction="in"/>
+    </method>
+    <method name="Select">
+      <arg name="session" type="s" direction="in"/>
+      <arg name="peer" type="s" direction="in"/>
+    </method>
+    <method name="Join">
+      <arg name="session" type="s" direction="in"/>
+      <arg name="address" type="s" direction="in"/>
+      <arg name="code" type="s" direction="in"/>
+    </method>
+    <method name="Accept">
+      <arg name="session" type="s" direction="in"/>
+    </method>
+    <method name="Reject">
+      <arg name="session" type="s" direction="in"/>
+    </method>
+    <method name="Cancel">
+      <arg name="session" type="s" direction="in"/>
+    </method>
+    <method name="Retry">
+      <arg name="session" type="s" direction="in"/>
+      <arg name="new_session" type="s" direction="out"/>
+    </method>
+    <!-- Unpairs everywhere at once: Onii Rainbow, Windowcast and KDE Connect -->
+    <method name="Forget">
+      <arg name="peer" type="s" direction="in"/>
+    </method>
+    <method name="RetryKdeConnect">
+      <arg name="peer" type="s" direction="in"/>
+    </method>
+    <method name="GetGrants">
+      <arg name="peer" type="s" direction="in"/>
+      <arg name="grants" type="a{sb}" direction="out"/>
+      <annotation name="org.qtproject.QtDBus.QtTypeName.Out0" value="QMap&lt;QString,bool&gt;"/>
+    </method>
+    <!-- grants: send-apps, stream-windows -->
+    <method name="SetGrant">
+      <arg name="peer" type="s" direction="in"/>
+      <arg name="grant" type="s" direction="in"/>
+      <arg name="allowed" type="b" direction="in"/>
+    </method>
+    <method name="Ring">
+      <arg name="peer" type="s" direction="in"/>
+    </method>
+    <method name="SendFile">
+      <arg name="peer" type="s" direction="in"/>
+      <arg name="uri" type="s" direction="in"/>
+    </method>
+
+    <signal name="PairingRequested">
+      <arg name="session" type="s"/>
+      <arg name="peer" type="a{sv}"/>
+      <annotation name="org.qtproject.QtDBus.QtTypeName.Out1" value="QVariantMap"/>
+    </signal>
+  </interface>
+</node>

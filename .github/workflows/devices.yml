@@ -1,0 +1,50 @@
+name: Devices service
+
+# com.oniimediaworks.rainbow.Devices1 (crates/devices, tracker #1012): its tests on a private bus, and the
+# onii-rainbow-agent apk for Alpine edge (Nura edge, the OnePlus 6T) in the shape carabiner's apk repository pins.
+on:
+  push:
+    branches: [develop, unstable]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Install Rust and dbus-daemon
+        run: |
+          rustup toolchain install stable --profile minimal -c clippy,rustfmt
+          sudo apt-get update && sudo apt-get install -y dbus
+      - name: Format, lint and test the Devices service
+        run: |
+          cargo fmt -p droidtop-agent-devices -- --check
+          cargo clippy -p droidtop-agent-devices --all-targets -- -D warnings
+          cargo test -p droidtop-agent-devices
+  apk:
+    name: onii-rainbow-agent (${{ matrix.arch }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {arch: x86_64, runner: ubuntu-24.04}
+          - {arch: aarch64, runner: ubuntu-24.04-arm}
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Build the apk in alpine:edge
+        run: docker run --rm -v "$PWD:/w" -w /w -e PKGREL=${{ github.run_number }} alpine:edge sh /w/packaging/alpine-edge/ci-build.sh
+      - name: Install it in a clean container and call the service
+        run: docker run --rm -v "$PWD:/w" -w /w alpine:edge sh /w/packaging/alpine-edge/ci-install-test.sh
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: rainbow-agent-alpine-edge-${{ matrix.arch }}-apk
+          path: out/${{ matrix.arch }}/
+          if-no-files-found: error

@@ -17,6 +17,9 @@ pub fn run(agent: &Arc<Agent>, args: &[&str]) -> Result<(), String> {
     if !args.is_empty() {
         return Err(usage("run"));
     }
+    // The Devices page's service (tracker #1012 5.4) runs as long as the agent does.
+    #[cfg(target_os = "linux")]
+    let _devices = crate::devices_service::start(agent);
     serve::run(agent.clone()).map_err(|e| e.to_string())
 }
 
