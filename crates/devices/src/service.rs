@@ -595,13 +595,15 @@ impl Drop for Served {
 /// (another session's agent, #1004), and never replaces it.
 pub fn serve(backend: Arc<dyn Backend>, grants: Grants, callers: Callers) -> zbus::Result<Served> {
     let kde = zbus::blocking::Connection::session().ok().map(KdeConnect::new);
-    let builder = zbus::blocking::connection::Builder::session()?.name(crate::NAME)?;
-    serve_on(builder, backend, grants, callers, kde)
+    serve_on(zbus::blocking::connection::Builder::session()?, Some(crate::NAME), backend, grants, callers, kde)
 }
 
 /// Serves on the connection `builder` makes (tests use a direct connection), with an optional KDE Connect bridge.
+/// With `name`, the name is requested without queueing and without allowing anyone to replace this owner; the
+/// call fails when it is already owned.
 pub fn serve_on(
     builder: zbus::blocking::connection::Builder<'_>,
+    name: Option<&str>,
     backend: Arc<dyn Backend>,
     grants: Grants,
     callers: Callers,
@@ -628,6 +630,12 @@ pub fn serve_on(
         stopping: AtomicBool::new(false),
     });
     let connection = builder.serve_at(PATH, Devices { shared: shared.clone() })?.build()?;
+    if let Some(name) = name {
+        let reply = connection.request_name_with_flags(name, zbus::fdo::RequestNameFlags::DoNotQueue.into())?;
+        if reply != zbus::fdo::RequestNameReply::PrimaryOwner {
+            return Err(zbus::Error::NameTaken);
+        }
+    }
     let conn = connection.clone();
     let notifier = std::thread::spawn(move || {
         while let Ok(notice) = rx.recv() {

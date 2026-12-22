@@ -156,8 +156,8 @@ fn start(trust_me: bool) -> (Bus, Served, Connection, Arc<Fake>) {
     let fake = Arc::new(Fake::default());
     fake.paired.lock().unwrap().push(PairedDevice { id: "12".repeat(32), name: "Laptop".into(), kind: Kind::Computer, connected: false });
     let callers = Callers { trusted: if trust_me { vec![std::env::current_exe().unwrap()] } else { vec![] } };
-    let builder = zbus::blocking::connection::Builder::address(bus.address.as_str()).unwrap().name(NAME).unwrap();
-    let served = serve_on(builder, fake.clone(), Grants::open(None), callers, None).unwrap();
+    let builder = zbus::blocking::connection::Builder::address(bus.address.as_str()).unwrap();
+    let served = serve_on(builder, Some(NAME), fake.clone(), Grants::open(None), callers, None).unwrap();
     let client = zbus::blocking::connection::Builder::address(bus.address.as_str()).unwrap().build().unwrap();
     (bus, served, client, fake)
 }
@@ -268,7 +268,10 @@ fn trust_changes_are_refused_from_other_programs() {
 #[test]
 fn a_second_service_does_not_take_the_name() {
     let (bus, _served, _c, _fake) = start(true);
-    let builder = zbus::blocking::connection::Builder::address(bus.address.as_str()).unwrap().name(NAME).unwrap();
-    let second = serve_on(builder, Arc::new(Fake::default()), Grants::open(None), Callers::default(), None);
+    let builder = zbus::blocking::connection::Builder::address(bus.address.as_str()).unwrap();
+    let second = serve_on(builder, Some(NAME), Arc::new(Fake::default()), Grants::open(None), Callers::default(), None);
     assert!(second.is_err(), "the name is owned by the first service");
+    // The first service still answers.
+    let c = zbus::blocking::connection::Builder::address(bus.address.as_str()).unwrap().build().unwrap();
+    let _: String = prop(&c, "State");
 }
