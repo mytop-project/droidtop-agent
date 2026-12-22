@@ -8,6 +8,7 @@ use std::sync::Arc;
 
 use droidtop_agent_service::Agent;
 
+mod apps;
 mod devices;
 mod library;
 mod network;
@@ -59,6 +60,21 @@ pub const COMMANDS: &[Command] = &[
         ]
     ),
     command!("devices", devices::devices, [("devices", "List paired handhelds")]),
+    command!(
+        "apps",
+        apps::apps,
+        [
+            ("apps", "List Android app offers made to and by this computer"),
+            ("apps installed", "List the Android apps installed here (ATL)"),
+            (
+                "apps send <device> <package> [--with-data]",
+                "Offer an Android app installed here to a paired device, with its\ndata or not; it installs once someone accepts it there"
+            ),
+            ("apps accept <id>", "Install an app a paired device offered (the start of its id is enough)"),
+            ("apps decline <id>", "Decline an app a paired device offered"),
+            ("apps withdraw <id>", "Withdraw an app this computer offered"),
+        ]
+    ),
     command!("unpair", devices::unpair, [("unpair <id>", "Forget a handheld (the start of its id is enough)")]),
     command!("id", devices::id, [("id", "Show this computer's name and id")]),
     command!("name", devices::name, [("name <name>", "Set the name the handheld shows for this computer")]),

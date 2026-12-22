@@ -46,6 +46,8 @@ pub struct Agent {
     pub streamer: droidtop_agent_stream::Streamer,
     /// Ends the recurring work and the listener ([`Agent::shutdown`]).
     pub stop: crate::periodic::Stop,
+    /// Android apps offered to and by this computer (crate::apps).
+    pub apps: crate::apps::Apps,
 }
 
 impl Agent {
@@ -64,6 +66,7 @@ impl Agent {
             launcher: Mutex::new(None),
             streamer: droidtop_agent_stream::Streamer::new(),
             stop: crate::periodic::Stop::new(store.changes.clone()),
+            apps: crate::apps::Apps::open(&store.dirs)?,
             store,
         })
     }

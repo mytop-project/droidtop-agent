@@ -115,7 +115,7 @@ impl Agent {
 
     /// A session with the paired device [`peer`], by the paths the handheld
     /// uses: where it was last seen, the LAN, and a rendezvous when that is on.
-    fn reach(&self, peer: &PeerId) -> Result<Session, String> {
+    pub(crate) fn reach(&self, peer: &PeerId) -> Result<Session, String> {
         let id = peer.to_hex();
         let device = self.store.devices_now().into_iter().find(|d| d.id == id).ok_or("That device is not paired with this computer.")?;
         // Where it was last seen: where it answered when this computer reached

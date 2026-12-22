@@ -4,6 +4,7 @@
 //! `droidtop-agent-python`) are thin hosts over it (docs/DESIGN.md section 13).
 
 mod agent;
+pub mod apps;
 pub mod autostart;
 pub mod events;
 pub mod host;

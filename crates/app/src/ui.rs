@@ -9,6 +9,7 @@ use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+use droidtop_agent_core::apps::OfferState;
 use droidtop_agent_core::keys::{short, PeerId};
 use droidtop_agent_core::library::now_ms;
 use droidtop_agent_core::proto::GameRef;
@@ -40,16 +41,18 @@ enum Page {
     Library,
     Saves,
     Plugins,
+    Apps,
     Settings,
 }
 
 impl Page {
-    const ALL: [(Page, &'static str); 6] = [
+    const ALL: [(Page, &'static str); 7] = [
         (Page::Status, "Status"),
         (Page::Pair, "Pair a handheld"),
         (Page::Library, "Library"),
         (Page::Saves, "Saves"),
         (Page::Plugins, "Plugin data"),
+        (Page::Apps, "Android apps"),
         (Page::Settings, "Settings"),
     ];
 }
@@ -131,6 +134,11 @@ pub struct App {
     /// Service mode (docs/DESIGN.md section 19): its explanation is open, and how the last change went.
     service_mode_confirm: bool,
     service_mode_outcome: Outcome,
+    /// The Android apps page (droidtop_agent_service::apps): how the last answer or send went,
+    /// the device apps are sent to, and whether their data goes too.
+    apps_outcome: Outcome,
+    apps_device: Option<String>,
+    apps_with_data: bool,
 }
 
 impl App {
@@ -165,6 +173,9 @@ impl App {
             forget: None,
             service_mode_confirm: false,
             service_mode_outcome: Default::default(),
+            apps_outcome: Default::default(),
+            apps_device: None,
+            apps_with_data: false,
         }
     }
 
@@ -231,6 +242,7 @@ impl eframe::App for App {
             for (page, label) in Page::ALL {
                 let badge = match page {
                     Page::Plugins => contexts::adapter_offers(&self.agent.store).len(),
+                    Page::Apps => self.agent.apps.store.incoming().iter().filter(|k| k.state == OfferState::Waiting).count(),
                     _ => 0,
                 };
                 let text = if badge > 0 { format!("{label}  ({badge})") } else { label.to_string() };
@@ -246,11 +258,24 @@ impl eframe::App for App {
                 Page::Library => self.library(ui),
                 Page::Saves => self.saves(ui),
                 Page::Plugins => self.plugins(ui),
+                Page::Apps => self.apps_page(ui),
                 Page::Settings => self.settings_page(ui),
             });
         });
         // Threads finish work the page shows; look again now and then.
         ctx.request_repaint_after(Duration::from_secs(1));
+    }
+}
+
+/// Where an app offer stands, in words.
+fn offer_words(state: &OfferState) -> String {
+    match state {
+        OfferState::Waiting => "waiting for an answer".into(),
+        OfferState::Accepted => "accepted, on its way".into(),
+        OfferState::Declined => "declined".into(),
+        OfferState::Expired => "nobody answered".into(),
+        OfferState::Installed => "installed".into(),
+        OfferState::Failed { message } => format!("not installed: {message}"),
     }
 }
 
@@ -1176,6 +1201,105 @@ impl App {
                     let _ = self.agent.store.save_settings();
                 }
             });
+        }
+    }
+
+    /// Android apps following you between paired devices (mytop-project/tracker#1012): offers waiting
+    /// for an answer, sending an app installed here, and what this computer offered.
+    fn apps_page(&mut self, ui: &mut egui::Ui) {
+        use droidtop_agent_service::apps::{self, describe, size};
+        ui.heading("Android apps");
+        ui.add_space(6.0);
+        ui.label("Send an Android app, with its data if you like, to another of your paired devices. Nothing installs until someone accepts it on the device it goes to.");
+        if let Some(outcome) = self.apps_outcome.locked().as_ref() {
+            outcome_label(ui, outcome);
+        }
+        let incoming = self.agent.apps.store.incoming();
+        let waiting: Vec<_> = incoming.iter().filter(|k| k.state == OfferState::Waiting).collect();
+        if !waiting.is_empty() {
+            ui.add_space(8.0);
+            ui.strong("Waiting for you");
+        }
+        for k in waiting {
+            ui.group(|ui| {
+                ui.label(RichText::new(format!("{} wants to send you {}", k.peer_name, k.offer.label)).strong());
+                ui.label(describe(&k.offer));
+                let signer =
+                    k.offer.signers.first().map(|s| format!("signed by {}…", &s[..16])).unwrap_or_else(|| "signer not known".into());
+                ui.label(RichText::new(format!("{}, {signer}", k.offer.package)).weak().small());
+                if k.offer.with_data {
+                    ui.label("Its data here will be replaced. The data there is now is kept aside, not deleted.");
+                }
+                let refusal = self.agent.apps.atl.refusal(&k.offer);
+                if let Some(why) = &refusal {
+                    ui.colored_label(Color32::from_rgb(200, 120, 40), why);
+                }
+                ui.horizontal(|ui| {
+                    if ui.add_enabled(refusal.is_none(), egui::Button::new("Install")).clicked() {
+                        let result = apps::answer_offer(&self.agent, &k.offer.id, true)
+                            .map(|k| format!("Accepted {}. It installs when it arrives.", k.offer.label));
+                        *self.apps_outcome.locked() = Some(result);
+                    }
+                    if ui.button("Decline").clicked() {
+                        let result = apps::answer_offer(&self.agent, &k.offer.id, false).map(|k| format!("Declined {}.", k.offer.label));
+                        *self.apps_outcome.locked() = Some(result);
+                    }
+                });
+            });
+        }
+
+        ui.add_space(10.0);
+        ui.strong("Send an app from this computer");
+        let devices = self.agent.store.devices_now();
+        if devices.is_empty() {
+            ui.label("Pair a device first.");
+        } else {
+            let chosen = self.apps_device.clone().filter(|id| devices.iter().any(|d| &d.id == id)).unwrap_or_else(|| devices[0].id.clone());
+            let chosen_name = devices.iter().find(|d| d.id == chosen).map(|d| d.name.clone()).unwrap_or_default();
+            ui.horizontal(|ui| {
+                ui.label("To");
+                egui::ComboBox::from_id_salt("apps_device").selected_text(&chosen_name).show_ui(ui, |ui| {
+                    for d in &devices {
+                        if ui.selectable_label(d.id == chosen, &d.name).clicked() {
+                            self.apps_device = Some(d.id.clone());
+                        }
+                    }
+                });
+                ui.checkbox(&mut self.apps_with_data, "With its data");
+            });
+            let installed = self.agent.apps.atl.installed();
+            if installed.is_empty() {
+                ui.label("No Android apps are installed here yet.");
+            }
+            for app in installed {
+                ui.horizontal(|ui| {
+                    ui.label(format!("{} {}", app.label, app.version_name.as_deref().unwrap_or("")));
+                    ui.label(RichText::new(format!("{}, {}", app.package, size(app.apk_bytes))).weak().small());
+                    if ui.button("Send").clicked() {
+                        match PeerId::from_hex(&chosen) {
+                            Ok(peer) => {
+                                let result = apps::send(&self.agent, &peer, &app.package, self.apps_with_data)
+                                    .map(|o| format!("Offered {} to {chosen_name}.", describe(&o)));
+                                *self.apps_outcome.locked() = Some(result);
+                            }
+                            Err(e) => *self.apps_outcome.locked() = Some(Err(e.to_string())),
+                        }
+                    }
+                });
+            }
+        }
+
+        let outgoing = self.agent.apps.store.outgoing();
+        let answered: Vec<_> = incoming.iter().filter(|k| k.state != OfferState::Waiting).collect();
+        if !outgoing.is_empty() || !answered.is_empty() {
+            ui.add_space(10.0);
+            ui.strong("Recent");
+        }
+        for k in &outgoing {
+            ui.label(format!("{} to {}: {}", k.offer.label, k.peer_name, offer_words(&k.state)));
+        }
+        for k in answered {
+            ui.label(format!("{} from {}: {}", k.offer.label, k.peer_name, offer_words(&k.state)));
         }
     }
 

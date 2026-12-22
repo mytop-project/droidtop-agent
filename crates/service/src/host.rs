@@ -4,6 +4,7 @@
 use droidtop_agent_core::sync::LockExt;
 use std::path::{Path, PathBuf};
 
+use droidtop_agent_core::apps::{AppOffer, OfferState, Outcome};
 use droidtop_agent_core::context::{AdapterOffer, RecordChange, Records};
 use droidtop_agent_core::copy::{Copy, CopyFile, CopyStore};
 use droidtop_agent_core::keys::PeerId;
@@ -92,8 +93,44 @@ impl Host for Agent {
         self.store.name()
     }
 
+    fn app_offered(&self, peer: &PeerId, offer: AppOffer) -> std::result::Result<OfferState, String> {
+        crate::apps::offered(self, peer, offer)
+    }
+
+    fn app_offer_state(&self, peer: &PeerId, id: &str) -> Option<(OfferState, AppOffer)> {
+        self.apps.store.incoming_from(peer, id).map(|k| (k.state, k.offer))
+    }
+
+    fn app_withdrawn(&self, peer: &PeerId, id: &str) {
+        self.apps.store.withdraw(peer, id);
+    }
+
+    fn app_staging(&self, _peer: &PeerId) -> std::result::Result<PathBuf, String> {
+        Ok(self.apps.store.staging())
+    }
+
+    fn app_arrived(&self, peer: &PeerId, offer: &AppOffer, folder: &Path) -> OfferState {
+        crate::apps::arrived(self, peer, offer, folder)
+    }
+
+    fn apps_for(&self, peer: &PeerId) -> Vec<AppOffer> {
+        self.apps.store.outgoing_for(peer)
+    }
+
+    fn app_source(&self, peer: &PeerId, id: &str) -> Option<(AppOffer, PathBuf)> {
+        self.apps.store.outgoing_source(peer, id)
+    }
+
+    fn app_done(&self, peer: &PeerId, id: &str, outcome: Outcome) {
+        crate::apps::done(self, peer, id, outcome)
+    }
+
     fn extra_features(&self) -> Vec<String> {
         let mut features = Vec::new();
+        // It takes Android apps from paired devices, run by ATL on Linux (crate::apps).
+        if cfg!(target_os = "linux") {
+            features.push(droidtop_agent_core::apps::FEATURE.to_string());
+        }
         if self.launcher.locked().is_some() {
             features.push("launch_host".into());
         }

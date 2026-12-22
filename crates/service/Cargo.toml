@@ -26,6 +26,8 @@ droidtop-agent-contexts.workspace = true
 droidtop-agent-saves.workspace = true
 droidtop-agent-scan.workspace = true
 droidtop-agent-store.workspace = true
+# Android apps following the person between devices: offers on disk, ATL (mytop-project/tracker#1012).
+sync-apps.workspace = true
 droidtop-agent-stream = { path = "../stream" }
 # The droidtop-run relay's client: the fallback for a paired device away (docs/DESIGN.md section 10).
 droidtop-agent-relay = { path = "../relay" }
