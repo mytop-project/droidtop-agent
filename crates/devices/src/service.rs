@@ -239,7 +239,12 @@ async fn caller_exe(conn: &zbus::Connection, hdr: &zbus::message::Header<'_>) ->
             let dbus = zbus::fdo::DBusProxy::new(conn).await?;
             dbus.get_connection_unix_process_id(sender.clone().into()).await.map_err(zbus::Error::from)?
         }
-        None => conn.peer_creds().await?.process_id().ok_or_else(|| Error::NotAuthorized("the caller's process is unknown".into()))?,
+        None => conn
+            .peer_creds()
+            .await
+            .map_err(|e| Error::Failed(e.to_string()))?
+            .process_id()
+            .ok_or_else(|| Error::NotAuthorized("the caller's process is unknown".into()))?,
     };
     std::fs::read_link(format!("/proc/{pid}/exe")).map_err(|_| Error::NotAuthorized("the caller's program cannot be read".into()))
 }

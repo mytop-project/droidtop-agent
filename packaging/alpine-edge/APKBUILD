@@ -9,7 +9,7 @@ url="https://github.com/mytop-project/droidtop-agent"
 arch="aarch64 x86_64"
 license="GPL-3.0-only"
 depends="dbus"
-makedepends="cargo rust clang-dev pkgconf wayland-dev libxkbcommon-dev pulseaudio-dev pipewire-dev linux-pam-dev krb5-dev openssl-dev"
+makedepends="cargo rust clang-dev pkgconf wayland-dev libxkbcommon-dev pulseaudio-dev pipewire-dev linux-pam-dev krb5-dev openssl-dev opus-dev cmake"
 options="!check net"
 source=""
 
