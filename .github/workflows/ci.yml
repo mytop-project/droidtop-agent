@@ -150,6 +150,9 @@ jobs:
     # a portable tarball, one runnable file, a .deb and an .rpm. Each is
     # installed and removed again here before it is offered.
     needs: test
+    # macOS never blocks these (Mech, 2026-12-22): they run whatever the macOS test did, and each needs only its own
+    # platform's build, which the test job uploads only after that platform's clippy and tests passed.
+    if: ${{ !cancelled() && needs.test.result != 'skipped' }}
     strategy:
       fail-fast: false
       matrix:
@@ -260,6 +263,9 @@ jobs:
     # (packaging/windows, mytop-project/tracker#116). It is installed silently,
     # run once, and uninstalled again here before it is offered.
     needs: test
+    # macOS never blocks these (Mech, 2026-12-22): they run whatever the macOS test did, and each needs only its own
+    # platform's build, which the test job uploads only after that platform's clippy and tests passed.
+    if: ${{ !cancelled() && needs.test.result != 'skipped' }}
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
