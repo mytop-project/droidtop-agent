@@ -1,3 +1,6 @@
+//! Linux only: the service runs on Linux login session buses, and the test starts a private dbus-daemon.
+#![cfg(target_os = "linux")]
+
 //! Devices1 against a fake backend, on a private dbus-daemon: list states, an invite → compare → accept flow,
 //! join, cancel and stale ids, Forget, grants, and refusal of trust changes from a program that is not allowed.
 
