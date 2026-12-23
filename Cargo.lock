@@ -1799,14 +1799,15 @@ checksum = "d8b14ccef22fc6f5a8f4d7d768562a182c04ce9a3b3157b91390b52ddfdf1a76"
 name = "droidtop-agent"
 version = "0.1.0"
 dependencies = [
+ "droidtop-agent-devices",
  "droidtop-agent-service",
  "libc",
  "plugins-contexts",
  "saves-locate",
  "serde_json",
- "sync-core 0.4.0",
+ "sync-core",
  "sync-pair",
- "sync-store 0.4.0",
+ "sync-store",
  "tokio",
  "windowcast-agent-linux",
  "windowcast-host",
@@ -1827,10 +1828,19 @@ dependencies = [
  "rfd",
  "saves-locate",
  "serde_json",
- "sync-core 0.4.0",
+ "sync-core",
  "sync-pair",
- "sync-store 0.4.0",
+ "sync-store",
  "tray-icon",
+]
+
+[[package]]
+name = "droidtop-agent-devices"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "zbus",
 ]
 
 [[package]]
@@ -1843,9 +1853,9 @@ dependencies = [
  "pyo3-build-config",
  "saves-locate",
  "serde_json",
- "sync-core 0.4.0",
+ "sync-core",
  "sync-pair",
- "sync-store 0.4.0",
+ "sync-store",
 ]
 
 [[package]]
@@ -1854,7 +1864,7 @@ version = "0.1.0"
 dependencies = [
  "ed25519-dalek 2.2.0",
  "rand_core 0.6.4",
- "sync-core 0.4.0",
+ "sync-core",
 ]
 
 [[package]]
@@ -1875,8 +1885,8 @@ dependencies = [
  "serde_json",
  "sha2 0.10.9",
  "sync-apps",
- "sync-core 0.4.0",
- "sync-store 0.4.0",
+ "sync-core",
+ "sync-store",
  "ureq",
  "windowcast-secure-helper",
  "windows-sys 0.59.0",
@@ -2609,8 +2619,8 @@ dependencies = [
 
 [[package]]
 name = "games-scan"
-version = "0.4.2"
-source = "git+https://github.com/mytop-project/mytop-games?tag=v0.4.2#0eeca91843c1587c51c473a4aff9a8bd371d1818"
+version = "0.5.0"
+source = "git+https://github.com/mytop-project/mytop-games?tag=v0.5.0#bfed9a8140c87bdc324406cc47640e67235f32bd"
 dependencies = [
  "dirs 5.0.1",
  "engines-detect",
@@ -2621,7 +2631,7 @@ dependencies = [
  "serde",
  "serde_json",
  "serde_yaml",
- "sync-core 0.2.3",
+ "sync-core",
  "unicode-normalization",
  "uuid",
  "windows-sys 0.59.0",
@@ -5781,13 +5791,13 @@ dependencies = [
 
 [[package]]
 name = "plugins-contexts"
-version = "0.3.4"
-source = "git+https://github.com/mytop-project/mytop-plugins?tag=v0.3.4#eb4ce461c47f392b22ade67307e4e46d5e202472"
+version = "0.5.0"
+source = "git+https://github.com/mytop-project/mytop-plugins?tag=v0.5.0#9889e7ea0e7d713015e0c49ec301afdff8b40748"
 dependencies = [
  "serde_json",
  "sha2 0.10.9",
- "sync-core 0.2.3",
- "sync-store 0.2.3",
+ "sync-core",
+ "sync-store",
  "ureq",
 ]
 
@@ -7111,8 +7121,8 @@ checksum = "c62751faa8bc286982334a082fe125184a29fc89d17775766e4f891b7d726980"
 
 [[package]]
 name = "saves-locate"
-version = "0.3.2"
-source = "git+https://github.com/mytop-project/mytop-saves?tag=v0.3.2#1783e0d0550c6664530582a527d63db4cee309ae"
+version = "0.4.0"
+source = "git+https://github.com/mytop-project/mytop-saves?tag=v0.4.0#5755430ac68b8eede23449e5e17ff1c5955eddb4"
 dependencies = [
  "dirs 5.0.1",
  "flate2",
@@ -7120,8 +7130,8 @@ dependencies = [
  "serde",
  "serde_json",
  "serde_yaml",
- "sync-core 0.2.3",
- "sync-store 0.2.3",
+ "sync-core",
+ "sync-store",
  "ureq",
 ]
 
@@ -7879,13 +7889,13 @@ dependencies = [
 [[package]]
 name = "sync-apps"
 version = "0.4.0"
-source = "git+https://github.com/mytop-project/mytop-sync?branch=ci%2Fapps-move#c7b7c1b3aac4cecf39bcecae54a0ce139863da6b"
+source = "git+https://github.com/mytop-project/mytop-sync?tag=v0.4.0#af41d2e50760e3cebf840ab347341f6dcc8d3897"
 dependencies = [
  "dirs 5.0.1",
  "serde",
  "serde_json",
  "sha2 0.10.9",
- "sync-core 0.4.0",
+ "sync-core",
  "tar",
  "thiserror 1.0.69",
  "zip",
@@ -7893,33 +7903,8 @@ dependencies = [
 
 [[package]]
 name = "sync-core"
-version = "0.2.3"
-source = "git+https://github.com/mytop-project/mytop-sync?tag=v0.2.3#0234775933faf02049acfe1eea4267bddb5ca2f1"
-dependencies = [
- "age",
- "boringtun",
- "chacha20poly1305 0.10.1",
- "ed25519-dalek 2.2.0",
- "hkdf 0.12.4",
- "rand_core 0.6.4",
- "rcgen 0.13.2",
- "rustls",
- "rustls-webpki",
- "serde",
- "serde_json",
- "sha2 0.10.9",
- "smoltcp",
- "thiserror 1.0.69",
- "windowcast-identity 0.37.0",
- "windowcast-pairing 0.37.0",
- "windowcast-rendezvous 0.37.0",
- "x25519-dalek 2.0.1",
-]
-
-[[package]]
-name = "sync-core"
 version = "0.4.0"
-source = "git+https://github.com/mytop-project/mytop-sync?branch=ci%2Fapps-move#c7b7c1b3aac4cecf39bcecae54a0ce139863da6b"
+source = "git+https://github.com/mytop-project/mytop-sync?tag=v0.4.0#af41d2e50760e3cebf840ab347341f6dcc8d3897"
 dependencies = [
  "age",
  "boringtun",
@@ -7944,38 +7929,24 @@ dependencies = [
 [[package]]
 name = "sync-pair"
 version = "0.4.0"
-source = "git+https://github.com/mytop-project/mytop-sync?branch=ci%2Fapps-move#c7b7c1b3aac4cecf39bcecae54a0ce139863da6b"
+source = "git+https://github.com/mytop-project/mytop-sync?tag=v0.4.0#af41d2e50760e3cebf840ab347341f6dcc8d3897"
 dependencies = [
  "if-addrs",
- "sync-core 0.4.0",
- "sync-store 0.4.0",
-]
-
-[[package]]
-name = "sync-store"
-version = "0.2.3"
-source = "git+https://github.com/mytop-project/mytop-sync?tag=v0.2.3#0234775933faf02049acfe1eea4267bddb5ca2f1"
-dependencies = [
- "dirs 5.0.1",
- "gethostname 0.5.0",
- "libc",
- "serde",
- "serde_json",
- "sync-core 0.2.3",
- "windowcast-identity 0.37.0",
+ "sync-core",
+ "sync-store",
 ]
 
 [[package]]
 name = "sync-store"
 version = "0.4.0"
-source = "git+https://github.com/mytop-project/mytop-sync?branch=ci%2Fapps-move#c7b7c1b3aac4cecf39bcecae54a0ce139863da6b"
+source = "git+https://github.com/mytop-project/mytop-sync?tag=v0.4.0#af41d2e50760e3cebf840ab347341f6dcc8d3897"
 dependencies = [
  "dirs 5.0.1",
  "gethostname 0.5.0",
  "libc",
  "serde",
  "serde_json",
- "sync-core 0.4.0",
+ "sync-core",
  "windowcast-identity 0.37.0",
 ]
 
