@@ -59,3 +59,7 @@ overrides:
       - mesa-libGL
       - mesa-libEGL
       - libwayland-client
+      # Asking before an app sent from another device installs (notify-send), and installing it (ATL's
+      # android-translation-layer, Lavender's onii-atl): mytop-sync docs/APPS.md, mytop-project/tracker#1012.
+      - libnotify
+      - onii-atl
