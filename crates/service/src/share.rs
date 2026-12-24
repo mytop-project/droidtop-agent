@@ -14,9 +14,10 @@ use std::fs;
 use droidtop_agent_core::keys::PeerId;
 use droidtop_agent_core::mailbox::{self, Envelope};
 use droidtop_agent_core::manifest::{self, FileEntry, Manifest};
-use droidtop_agent_core::proto::GameRef;
+use droidtop_agent_core::proto::{GameRef, Offer};
 use droidtop_agent_core::saves;
 use droidtop_agent_core::savesync::keep_copy;
+use droidtop_agent_core::server::Host;
 use droidtop_agent_core::share::{Folder, Share};
 use serde_json::json;
 use sha2::{Digest, Sha256};
@@ -82,7 +83,14 @@ fn handle(agent: &Agent, share: &dyn Share, from: &PeerId, envelope: Envelope, c
         Envelope::Saves { game, base, files } => {
             let sender = agent.store.device_name(from);
             let detail = json!({ "peer": from.to_hex(), "device": sender, "title": game.title, "key": game.key });
-            match apply_saves(agent, &game, base, &files, contents, &sender) {
+            // A queued letter may arrive after the person withdrew the offer. Pairing alone
+            // authenticates the sender; it does not authorize writes to this computer's saves.
+            let result = if current_offer(agent, from).saves {
+                apply_saves(agent, &game, base, &files, contents, &sender)
+            } else {
+                Err("this computer does not offer its saves to this device".into())
+            };
+            match result {
                 Ok(true) => agent.events.info("saves", format!("Saves of {} from {sender} through the cloud share.", game.title), detail),
                 Ok(false) => {}
                 Err(reason) => {
@@ -180,21 +188,32 @@ fn apply_saves(
     Ok(true)
 }
 
-/// Leaves each paired device the library changes it has not been sent.
+/// Uses the same freshly read per-peer offer as the live server; also
+/// checks the trust list again in case a device was unpaired since collection.
+fn current_offer(agent: &Agent, peer: &PeerId) -> Offer {
+    if agent.store.is_trusted(peer) {
+        Host::offers(agent, peer)
+    } else {
+        Offer::NONE
+    }
+}
+
+/// Leaves each currently offered paired device its permitted library changes.
 fn send_library(agent: &Agent, share: &dyn Share) -> Result<(), String> {
     let devices: Vec<String> = agent.store.devices_now().iter().map(|d| d.id.clone()).collect();
     for id in devices {
         let Ok(peer) = PeerId::from_hex(&id) else { continue };
-        let (changes, seq) = {
-            let lib = agent.store.library_now();
-            let pushed = lib.cursors.get(&id).map(|c| c.pushed).unwrap_or(0);
-            lib.changes_since(pushed)
-        };
+        if !current_offer(agent, &peer).library {
+            continue;
+        }
+        let pushed = agent.store.library_now().cursors.get(&id).map(|c| c.pushed).unwrap_or(0);
+        // Use the live server's view, including its own-games-only rule for paired computers.
+        let (changes, seq) = Host::library_pull(agent, &peer, pushed).map_err(|e| e.to_string())?;
         // Whoever opens a letter may run an older library that cannot read a
         // link (crate::library::LINK_FEATURE), and a letter has no hello to
         // say so: links travel only in live sessions.
         let changes: Vec<_> = changes.into_iter().filter(droidtop_agent_core::library::Change::readable_without_links).collect();
-        if changes.is_empty() {
+        if changes.is_empty() || !current_offer(agent, &peer).library {
             continue;
         }
         let payload = mailbox::pack(&Envelope::Library { changes }, &[]).map_err(|e| e.to_string())?;
@@ -205,4 +224,159 @@ fn send_library(agent: &Agent, share: &dyn Share) -> Result<(), String> {
         });
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use droidtop_agent_core::keys::DeviceKey;
+    use droidtop_agent_core::library::{Change, Install, ScannedGame};
+    use droidtop_agent_core::pairing::Kind;
+    use droidtop_agent_saves::UserSaves;
+    use droidtop_agent_scan::Scan;
+    use droidtop_agent_store::Dirs;
+    use std::path::PathBuf;
+    use std::time::Instant;
+
+    struct Fixture {
+        root: PathBuf,
+        agent: Agent,
+        share: Folder,
+    }
+
+    impl Fixture {
+        fn new(name: &str) -> Self {
+            let root = std::env::temp_dir().join(format!("dta-offline-offer-{name}-{}", std::process::id()));
+            // Only our test fixture, not the real user's agent or game folders.
+            fs::create_dir_all(&root).unwrap();
+            let dirs = Dirs { config: root.join("config"), data: root.join("data"), computer: root.join("host") };
+            for dir in [&dirs.config, &dirs.data, &dirs.computer] {
+                fs::create_dir_all(dir).unwrap();
+            }
+            let agent = Agent::open_in(dirs).unwrap();
+            *agent.scan.locked() = Some((Instant::now(), Scan::default()));
+            let share = Folder::new(root.join("share"));
+            Self { root, agent, share }
+        }
+
+        fn letters(&self, peer: &DeviceKey) -> Vec<Envelope> {
+            let (letters, failures) = mailbox::collect_via(&self.share, peer, |from| *from == self.agent.store.peer_id()).unwrap();
+            assert!(failures.is_empty());
+            letters
+                .into_iter()
+                .map(|letter| {
+                    let envelope = mailbox::unpack(&letter.payload).unwrap().0;
+                    self.share.remove(&letter.path).unwrap();
+                    envelope
+                })
+                .collect()
+        }
+    }
+
+    impl Drop for Fixture {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.root);
+        }
+    }
+
+    fn entry(bytes: &[u8]) -> FileEntry {
+        FileEntry {
+            name: "<base>/fixture.sav".into(),
+            size: bytes.len() as u64,
+            mtime_ms: 1660000000000,
+            sha256: droidtop_agent_core::hex::encode(&Sha256::digest(bytes)),
+        }
+    }
+
+    fn send_save(f: &Fixture, peer: &DeviceKey, game: &GameRef, base: &[u8], incoming: &[u8]) {
+        let envelope = Envelope::Saves { game: game.clone(), base: vec![entry(base)], files: vec![entry(incoming)] };
+        let payload = mailbox::pack(&envelope, &[incoming.to_vec()]).unwrap();
+        mailbox::post_via(&f.share, peer, &f.agent.store.peer_id(), &payload).unwrap();
+        process_with(&f.agent, &f.share).unwrap();
+    }
+
+    #[test]
+    fn offline_saves_check_current_offer_before_touching_files() {
+        let f = Fixture::new("saves");
+        let peer = DeviceKey::generate();
+        f.agent.store.add_device(peer.peer_id(), "Fixture PC", Kind::Computer).unwrap();
+        let game = GameRef { key: "steam:9000001".into(), title: "Fixture game".into() };
+        let saves = f.root.join("game");
+        fs::create_dir_all(&saves).unwrap();
+        let save = saves.join("fixture.sav");
+        fs::write(&save, b"before").unwrap();
+        f.agent.saves.user.locked().insert(game.key.clone(), UserSaves { patterns: vec!["<base>/fixture.sav".into()], base: Some(saves) });
+
+        // Pairing by itself cannot grant saved-game writes, even with a valid baseline and encrypted message.
+        send_save(&f, &peer, &game, b"before", b"after");
+        assert_eq!(fs::read(&save).unwrap(), b"before");
+        assert!(f
+            .letters(&peer)
+            .iter()
+            .any(|letter| matches!(letter, Envelope::SavesRefused { reason, .. } if reason.contains("does not offer"))));
+        let archive = f.agent.store.dirs.archive().join(droidtop_agent_saves::file_key(&game.key));
+        assert!(!archive.exists());
+
+        f.agent.store.set_offer(&peer.peer_id().to_hex(), None, Some(true));
+        f.agent.store.save_settings().unwrap();
+        send_save(&f, &peer, &game, b"before", b"after");
+        assert_eq!(fs::read(&save).unwrap(), b"after");
+        assert!(!f.letters(&peer).iter().any(|l| matches!(l, Envelope::SavesRefused { .. })));
+
+        // While the offer is still active, differing edits remain two distinct saves.
+        send_save(&f, &peer, &game, b"before", b"other");
+        assert_eq!(fs::read(&save).unwrap(), b"after");
+        let saved = droidtop_agent_core::savesync::copy_dir(&archive, "Fixture PC").join("base/fixture.sav");
+        assert_eq!(fs::read(saved).unwrap(), b"other");
+        assert!(f
+            .letters(&peer)
+            .iter()
+            .any(|l| matches!(l, Envelope::SavesRefused { reason, .. } if reason.contains("nothing was overwritten"))));
+
+        f.agent.store.set_offer(&peer.peer_id().to_hex(), Some(false), None);
+        f.agent.store.save_settings().unwrap();
+        send_save(&f, &peer, &game, b"after", b"revoked");
+        assert_eq!(fs::read(&save).unwrap(), b"after");
+        assert!(f
+            .letters(&peer)
+            .iter()
+            .any(|letter| matches!(letter, Envelope::SavesRefused { reason, .. } if reason.contains("does not offer"))));
+    }
+
+    fn game(key: &str) -> ScannedGame {
+        ScannedGame { key: key.into(), title: key.into(), platform: None, install: Install { installed: true, ..Default::default() } }
+    }
+
+    #[test]
+    fn offline_library_respects_offer_and_filters_other_devices() {
+        let f = Fixture::new("library");
+        let peer = DeviceKey::generate();
+        let other = DeviceKey::generate();
+        f.agent.store.add_device(peer.peer_id(), "Fixture PC", Kind::Computer).unwrap();
+        f.agent.store.edit_library(|lib| {
+            lib.update_device(&f.agent.store.peer_id(), "Host", vec![game("steam:9000001"), game("app:private")]);
+            lib.update_device(&other.peer_id(), "Another device", vec![game("steam:9000002")]);
+            ((), true)
+        });
+        process_with(&f.agent, &f.share).unwrap();
+        assert!(f.letters(&peer).is_empty());
+
+        f.agent.store.set_offer(&peer.peer_id().to_hex(), Some(true), None);
+        f.agent.store.save_settings().unwrap();
+        process_with(&f.agent, &f.share).unwrap();
+        let letters = f.letters(&peer);
+        let [Envelope::Library { changes }] = letters.as_slice() else { panic!("expected one library letter") };
+        assert!(
+            matches!(changes.as_slice(), [Change::Install { game, device, .. }] if game == "steam:9000001" && device == &f.agent.store.peer_id().to_hex())
+        );
+
+        f.agent.store.set_offer(&peer.peer_id().to_hex(), Some(false), None);
+        f.agent.store.save_settings().unwrap();
+        f.agent.store.edit_library(|lib| {
+            lib.update_device(&f.agent.store.peer_id(), "Host", vec![game("steam:9000003")]);
+            ((), true)
+        });
+        process_with(&f.agent, &f.share).unwrap();
+        assert!(f.letters(&peer).is_empty());
+    }
 }
