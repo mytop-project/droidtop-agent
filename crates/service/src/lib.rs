@@ -5,6 +5,7 @@
 
 mod agent;
 pub mod apps;
+mod console_saves;
 pub mod autostart;
 pub mod events;
 pub mod host;

@@ -301,6 +301,10 @@ impl Host for Agent {
         Some((plan.spec, plan.roots))
     }
 
+    fn save_file_policy(&self, game: &GameRef) -> Option<droidtop_agent_core::server::SaveFilePolicy> {
+        self.current_console_profile(game).map(|(profile, _)| profile.policy())
+    }
+
     fn archive_dir(&self, game: &GameRef) -> PathBuf {
         let dir = self.store.dirs.archive().join(file_key(&game.key));
         // The folder is named for the key; the title is kept beside the copies so the

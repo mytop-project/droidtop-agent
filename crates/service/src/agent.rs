@@ -5,6 +5,7 @@
 use droidtop_agent_core::sync::LockExt;
 use std::io;
 use std::path::Path;
+use std::collections::BTreeMap;
 use std::sync::Mutex;
 use std::time::Instant;
 
@@ -32,6 +33,7 @@ pub struct Agent {
     pub store: Store,
     /// Where games keep their saves here: the person's entries and the Ludusavi index.
     pub saves: Saves,
+    console_profiles: Mutex<BTreeMap<String, crate::console_saves::Profile>>,
     pub scan: Mutex<Option<(Instant, Scan)>>,
     /// What the rendezvous knows now: the address the NAT gives the WireGuard
     /// socket, and where to punch (crate::rendezvous).
@@ -60,6 +62,7 @@ impl Agent {
         let store = Store::open_in(dirs)?;
         Ok(Agent {
             saves: Saves::open(store.dirs.saves(), store.dirs.data.clone())?,
+            console_profiles: Mutex::new(BTreeMap::new()),
             scan: Mutex::new(None),
             rendezvous: Default::default(),
             events: Events::default(),
@@ -79,7 +82,37 @@ impl Agent {
     /// Where a game keeps its saves on this computer ([`Saves::lookup`]),
     /// looked up in a scan at most 5 minutes old: this may rescan, which is slow.
     pub fn save_lookup(&self, game: &GameRef, fetch: bool) -> Option<(SaveSpec, Roots, Option<Found>)> {
+        if game.key.starts_with("rom:") {
+            let (profile, found) = self.current_console_profile(game)?;
+            let (spec, roots) = profile.spec();
+            return Some((spec, roots, Some(found)));
+        }
         self.saves.lookup(game, &self.fresh_scan(300), fetch)
+    }
+
+    /// Local-only explicit profile approval; a peer's GameRef cannot choose
+    /// its own config, save directory or ROM. Revalidation is per request.
+    pub fn configure_gba_save_profile(&self, game: &GameRef, config: &Path, approved_root: &Path, confirmed: bool)
+        -> Result<droidtop_agent_core::server::SaveFilePolicy, String> {
+        if !confirmed { return Err("Approve the exact RetroArch save directory and close mGBA first.".into()); }
+        let options = scan_options(&self.store.settings.locked());
+        let found = droidtop_agent_scan::rom_copy_source(&options, &game.key)?.ok_or("No unique installed ROM with that exact key.")?;
+        let profile = crate::console_saves::Profile::resolve(&found, config, approved_root, crate::console_saves::retroarch_idle())?;
+        let policy = profile.policy();
+        self.console_profiles.locked().insert(game.key.clone(), profile);
+        Ok(policy)
+    }
+
+    pub fn clear_console_save_profile(&self, game: &GameRef) {
+        self.console_profiles.locked().remove(&game.key);
+    }
+
+    pub(crate) fn current_console_profile(&self, game: &GameRef) -> Option<(crate::console_saves::Profile, Found)> {
+        let profile = self.console_profiles.locked().get(&game.key)?.clone();
+        let options = scan_options(&self.store.settings.locked());
+        let found = droidtop_agent_scan::rom_copy_source(&options, &game.key).ok()??;
+        profile.revalidate(&found, crate::console_saves::retroarch_idle()).ok()?;
+        Some((profile, found))
     }
 
     /// What this agent syncs of a game's saves, and what it leaves to the
@@ -97,6 +130,9 @@ impl Agent {
     /// Puts a kept copy of a game's saves back ([`Saves::restore`]); what is
     /// there now is kept first as this computer's own copy.
     pub fn restore_saves(&self, game: &GameRef, copy: &Path) -> Result<usize, String> {
+        if game.key.starts_with("rom:") {
+            return Err("Console battery save restores must use the explicit stopped-game sync flow.".into());
+        }
         self.saves.restore(game, copy, &self.fresh_scan(300), &self.store.dirs.archive(), &self.store.name())
     }
 

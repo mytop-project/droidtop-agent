@@ -9,11 +9,12 @@
 //! their sealing are the same on either.
 
 use droidtop_agent_core::sync::LockExt;
+#[cfg(test)]
 use std::fs;
 
 use droidtop_agent_core::keys::PeerId;
 use droidtop_agent_core::mailbox::{self, Envelope};
-use droidtop_agent_core::manifest::{self, FileEntry, Manifest};
+use droidtop_agent_core::manifest::{self, FileEntry};
 use droidtop_agent_core::proto::{GameRef, Offer};
 use droidtop_agent_core::saves;
 use droidtop_agent_core::savesync::keep_copy;
@@ -126,65 +127,48 @@ fn apply_saves(
     contents: &[u8],
     sender: &str,
 ) -> Result<bool, String> {
+    if game.key.starts_with("rom:") {
+        return Err("Console battery saves use the explicit stopped-game live sync flow, not offline mail.".into());
+    }
     let plan = agent.save_plan(game, false).ok_or("this computer knows no save location for the game")?;
     if plan.all_by_syncthing() {
         return Err("Syncthing already syncs this game's saves on this computer".into());
     }
     let (spec, roots) = (plan.spec, plan.roots);
-    let current = manifest::build(saves::collect(&spec, &roots), &Manifest::new());
+    let listed = saves::collect_checked(&spec, &roots).map_err(|e| e.to_string())?;
+    let current = manifest::checked(listed.clone()).map_err(|e| e.to_string())?;
+    let incoming = droidtop_agent_core::savesync::checked_entries(&spec, files).map_err(|e| e.to_string())?;
+    let agreed = droidtop_agent_core::savesync::checked_entries(&spec, &base).map_err(|e| e.to_string())?;
     let mut offset = 0usize;
-    let mut blobs = Vec::new();
+    let mut payload = Vec::new();
     for f in files {
-        let end = offset + f.size as usize;
+        let size = usize::try_from(f.size).map_err(|_| "save file is too large")?;
+        let end = offset.checked_add(size).ok_or("save set is too large")?;
         let blob = contents.get(offset..end).ok_or("the save set arrived cut short")?;
-        if droidtop_agent_core::hex::encode(&Sha256::digest(blob)) != f.sha256 || !spec.matches(&f.name) {
-            return Err(format!("{} arrived damaged or is not one of the game's saves", f.name));
+        if droidtop_agent_core::hex::encode(&Sha256::digest(blob)) != f.sha256 {
+            return Err(format!("{} arrived damaged", f.name));
         }
-        blobs.push(blob);
+        payload.push((f.clone(), blob));
         offset = end;
     }
-    let incoming = manifest::from_entries(files.to_vec());
+    if offset != contents.len() { return Err("save set contains unexpected trailing data".into()); }
     // Already the same here (a live sync got there first): nothing to do.
-    if manifest::same(&current, &incoming) {
-        return Ok(false);
-    }
+    if manifest::same(&current, &incoming) { return Ok(false); }
     let archive = agent.store.dirs.archive().join(droidtop_agent_saves::file_key(&game.key));
-    if !manifest::same(&current, &manifest::from_entries(base)) {
-        // This computer's saves stay; the handheld's are kept beside them.
-        let tmp = std::env::temp_dir().join(format!("droidtop-agent-incoming-{}", std::process::id()));
-        let mut staged = Vec::new();
-        for (f, blob) in files.iter().zip(&blobs) {
-            let p = tmp.join(manifest::key(&f.name).replace(['<', '>', '/'], "_"));
-            fs::create_dir_all(&tmp).map_err(|e| e.to_string())?;
-            fs::write(&p, blob).map_err(|e| e.to_string())?;
-            staged.push((f.name.clone(), p));
-        }
-        keep_copy(staged.into_iter(), &archive, sender).map_err(|e| e.to_string())?;
-        if tmp.starts_with(std::env::temp_dir()) {
-            let _ = fs::remove_dir_all(&tmp);
-        }
+    if !manifest::same(&current, &agreed) {
+        // This computer's saves stay; authenticated incoming content is
+        // written directly to its kept copy, without a public temporary path.
+        droidtop_agent_core::savesync::keep_received_copy(&spec, &payload, &archive, sender).map_err(|e| e.to_string())?;
         return Err(format!(
             "this computer's saves changed too, so nothing was overwritten; yours are kept on it in {}, and your next sync with it asks which to keep",
             archive.display()
         ));
     }
-    for (f, blob) in files.iter().zip(blobs) {
-        let path = saves::local_path(&f.name, &roots).ok_or("no place for a file")?;
-        if let Some(parent) = path.parent() {
-            fs::create_dir_all(parent).map_err(|e| e.to_string())?;
-        }
-        fs::write(&path, blob).map_err(|e| e.to_string())?;
-        if let Ok(file) = fs::File::options().write(true).open(&path) {
-            let _ = file.set_modified(manifest::system_time(f.mtime_ms));
-        }
-    }
-    for (k, e) in &current {
-        if !incoming.contains_key(k) {
-            if let Some(p) = saves::local_path(&e.name, &roots) {
-                let _ = fs::remove_file(p);
-            }
-        }
-    }
+    // A failed or interrupted write can be retried without losing the
+    // pre-application set. Preserve the local originals before mutation.
+    keep_copy(listed.into_iter(), &archive, &agent.store.name()).map_err(|e| e.to_string())?;
+    let removed: Vec<String> = current.iter().filter(|(key, _)| !incoming.contains_key(*key)).map(|(_, file)| file.name.clone()).collect();
+    droidtop_agent_core::savesync::apply_received_files(&spec, &roots, &payload, &removed).map_err(|e| e.to_string())?;
     Ok(true)
 }
 
@@ -341,6 +325,34 @@ mod tests {
             .letters(&peer)
             .iter()
             .any(|letter| matches!(letter, Envelope::SavesRefused { reason, .. } if reason.contains("does not offer"))));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn offline_save_link_refusal_preserves_the_peer_and_local_original() {
+        use std::os::unix::fs::symlink;
+        let f = Fixture::new("save-links");
+        let peer = DeviceKey::generate();
+        f.agent.store.add_device(peer.peer_id(), "Fixture PC", Kind::Computer).unwrap();
+        f.agent.store.set_offer(&peer.peer_id().to_hex(), None, Some(true));
+        f.agent.store.save_settings().unwrap();
+        let game = GameRef { key: "steam:9000001".into(), title: "Fixture".into() };
+        let saves = f.root.join("game");
+        let outside = f.root.join("outside.sav");
+        fs::create_dir(&saves).unwrap();
+        fs::write(&outside, b"outside").unwrap();
+        symlink(&outside, saves.join("fixture.sav")).unwrap();
+        f.agent.saves.user.locked().insert(game.key.clone(), UserSaves { patterns: vec!["<base>/fixture.sav".into()], base: Some(saves.clone()) });
+        send_save(&f, &peer, &game, b"outside", b"malicious");
+        assert_eq!(fs::read(&outside).unwrap(), b"outside");
+        assert!(saves.join("fixture.sav").is_symlink());
+        assert!(f.letters(&peer).iter().any(|l| matches!(l, Envelope::SavesRefused { .. })));
+        fs::remove_file(saves.join("fixture.sav")).unwrap();
+        fs::write(saves.join("fixture.sav"), b"before").unwrap();
+        send_save(&f, &peer, &game, b"before", b"after");
+        assert_eq!(fs::read(saves.join("fixture.sav")).unwrap(), b"after");
+        let archive = f.agent.store.dirs.archive().join(droidtop_agent_saves::file_key(&game.key));
+        assert_eq!(fs::read(droidtop_agent_core::savesync::copy_dir(&archive, &f.agent.store.name()).join("base/fixture.sav")).unwrap(), b"before");
     }
 
     fn game(key: &str) -> ScannedGame {

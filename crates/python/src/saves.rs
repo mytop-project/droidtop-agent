@@ -14,6 +14,8 @@ pub fn fill(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(copies, m)?)?;
     m.add_function(wrap_pyfunction!(restore, m)?)?;
     m.add_function(wrap_pyfunction!(back_up, m)?)?;
+    m.add_function(wrap_pyfunction!(configure_gba_profile, m)?)?;
+    m.add_function(wrap_pyfunction!(clear_console_profile, m)?)?;
     Ok(())
 }
 
@@ -96,5 +98,23 @@ fn back_up(py: Python<'_>, key: String, title: String) -> PyResult<PyObject> {
                 .map_err(|e| format!("the copy could not be kept: {e}"))?;
         }
         Ok(json!({ "files": count, "known": true }))
+    })
+}
+
+/// Called only after the local person selected the actual native RetroArch
+/// configuration and its one explicitly approved battery-save directory.
+#[pyfunction]
+fn configure_gba_profile(py: Python<'_>, key: String, config: PathBuf, approved_root: PathBuf, confirmed: bool) -> PyResult<PyObject> {
+    run(py, move || {
+        let policy = agent()?.configure_gba_save_profile(&GameRef { key, title: String::new() }, &config, &approved_root, confirmed)?;
+        Ok(json!({ "name": policy.name, "max_bytes": policy.max_bytes }))
+    })
+}
+
+#[pyfunction]
+fn clear_console_profile(py: Python<'_>, key: String) -> PyResult<PyObject> {
+    run(py, move || {
+        agent()?.clear_console_save_profile(&GameRef { key, title: String::new() });
+        Ok(json!({ "cleared": true }))
     })
 }
