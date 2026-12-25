@@ -119,6 +119,20 @@ fn a_computer_browses_accepts_and_asks_to_play_only_what_it_is_offered() {
     lap.set_keep_in_step(&accepted.folder, true).unwrap();
     assert!(lap.accepted().iter().any(|a| a.folder == accepted.folder && a.keep_in_step));
 
+    // A missing selected removable drive is a refusal, never a copy to the
+    // next configured folder or a manufactured directory beneath the mount.
+    let disconnected = temp("missing-game-drive");
+    fs::remove_dir(&disconnected).unwrap();
+    let second = temp("other-game-drive");
+    lap.store.settings.lock().unwrap().game_folders = vec![disconnected.clone(), second.clone()];
+    lap.store.save_settings().unwrap();
+    let refusal = lap.accept(&desk_id, &game, &mut |_, _| {}).unwrap_err();
+    assert!(refusal.contains("selected game folder is not available"));
+    assert!(!disconnected.exists() && fs::read_dir(&second).unwrap().next().is_none());
+    // The host-side receiving path must obey the same rule.
+    use droidtop_agent_core::server::Host;
+    assert!(Host::game_inbox(lap).unwrap_err().contains("selected game folder is not available"));
+
     // Playing it there is Desk's own switch, off until allowed.
     assert_eq!(lap.play_on(&desk_id, &game).unwrap(), Launch::NotAllowed);
 

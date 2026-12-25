@@ -190,10 +190,7 @@ impl Host for Agent {
     /// A version a handheld sends goes to the person's first game folder:
     /// never into a store's own install folders.
     fn game_inbox(&self) -> std::result::Result<PathBuf, String> {
-        self.store.settings.locked().game_folders.iter().find(|f| f.is_dir()).cloned().ok_or_else(|| {
-            "this computer has no game folder to put it in: add one in droidtop-agent's Settings (or droidtop-agent folders add <path>)"
-                .into()
-        })
+        self.game_copy_destination()
     }
 
     fn game_arrived(&self, game: &GameRef, folder: &Path) {

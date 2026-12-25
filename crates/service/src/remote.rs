@@ -182,18 +182,32 @@ impl Agent {
         Ok(Browse { name, offered, games })
     }
 
-    /// Copies [`game`] from [`peer`] into this computer's first game folder,
-    /// as a new folder named for it and its version, then rescans.
-    pub fn accept(&self, peer: &PeerId, game: &GameRef, progress: &mut dyn gamecopy::Progress) -> Result<Accepted, String> {
+    /// A game is copied to the person's first configured game folder.
+    /// Do not silently switch to a different disk or manufacture a missing
+    /// folder when a removable game drive is disconnected.
+    pub(crate) fn game_copy_destination(&self) -> Result<PathBuf, String> {
+        self.store.reload_settings();
         let parent = self
             .store
             .settings
-            .lock()
-            .unwrap()
+            .locked()
             .game_folders
             .first()
             .cloned()
             .ok_or("Add a game folder on this computer first; an accepted game is copied into it.")?;
+        if !parent.is_dir() {
+            return Err(format!(
+                "The selected game folder is not available: {}. Reconnect its drive or choose a different game folder first.",
+                parent.display()
+            ));
+        }
+        Ok(parent)
+    }
+
+    /// Copies [`game`] from [`peer`] into this computer's first game folder,
+    /// as a new folder named for it and its version, then rescans.
+    pub fn accept(&self, peer: &PeerId, game: &GameRef, progress: &mut dyn gamecopy::Progress) -> Result<Accepted, String> {
+        let parent = self.game_copy_destination()?;
         let mut s = self.reach(peer)?;
         if !s.states("offers_library") {
             s.bye();
