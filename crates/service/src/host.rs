@@ -184,6 +184,12 @@ impl Host for Agent {
     fn game_folder(&self, game: &GameRef) -> Option<(PathBuf, Option<String>)> {
         let scan = self.fresh_scan(300);
         let found = scan.find(&game.key).or_else(|| scan.find_title(&game.title))?;
+        // A ROM's scanner base is the directory containing it, which may
+        // contain unrelated games and saves. The folder-copy protocol here
+        // must never offer that directory as one game.
+        if found.game.key.starts_with("rom:") || found.game.install.launcher.as_deref() == Some("emulator") {
+            return None;
+        }
         Some((found.base.clone().filter(|b| b.is_dir())?, found.game.install.version.clone()))
     }
 

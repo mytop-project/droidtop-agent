@@ -12,7 +12,7 @@ use droidtop_agent_core::channel::Channel;
 use droidtop_agent_core::keys::DeviceKey;
 use droidtop_agent_core::library::{Install, ScannedGame};
 use droidtop_agent_core::pairing::Kind;
-use droidtop_agent_core::proto::{GameRef, Launch};
+use droidtop_agent_core::proto::{GameRef, Launch, Request, Response};
 use droidtop_agent_core::server::serve;
 use droidtop_agent_service::Agent;
 use droidtop_agent_store::Dirs;
@@ -139,4 +139,41 @@ fn a_computer_browses_accepts_and_asks_to_play_only_what_it_is_offered() {
     // A device that is not paired is not reached.
     let stranger = DeviceKey::generate().peer_id();
     assert!(lap.browse(&stranger).unwrap_err().contains("not paired"));
+}
+
+#[test]
+fn a_rom_never_offers_its_console_directory_or_siblings() {
+    let desk_games = temp("rom-desk-games");
+    let library = temp("rom-library");
+    let snes = library.join("snes");
+    fs::create_dir_all(&snes).unwrap();
+    fs::write(snes.join("Selected.sfc"), b"selected fixture").unwrap();
+    fs::write(snes.join("Sibling.sfc"), b"unrelated fixture").unwrap();
+    fs::write(snes.join("Selected.srm"), b"disposable save fixture").unwrap();
+    let desk = agent("ROM-Desk", &desk_games);
+    desk.store.settings.lock().unwrap().rom_folders = vec![library.clone()];
+    desk.store.save_settings().unwrap();
+    desk.rescan();
+    let key = DeviceKey::generate();
+    let peer = key.peer_id();
+    desk.store.add_device(peer, "Pocket", Kind::Computer).unwrap();
+    desk.store.set_offer(&peer.to_hex(), Some(true), None);
+    desk.store.save_settings().unwrap();
+    let game = GameRef { key: "rom:snes/selected".into(), title: "Selected".into() };
+    let scan = desk.fresh_scan(300);
+    let found = scan.find(&game.key).expect("real ROM fixture must scan");
+    assert_eq!(found.base.as_deref(), Some(snes.as_path()));
+
+    let stream = std::net::TcpStream::connect(serve_on_loopback(desk)).unwrap();
+    let mut ch = Channel::connect(stream, &key, &desk.store.peer_id()).unwrap();
+    for request in [
+        Request::GameFiles { game: game.clone() },
+        Request::GameFileGet { game: game.clone(), path: "Sibling.sfc".into(), offset: 0 },
+        Request::GameFileGet { game: game.clone(), path: "Selected.srm".into(), offset: 0 },
+        // A forged key with the matching title must not bypass the restriction.
+        Request::GameFiles { game: GameRef { key: "title:selected".into(), title: "Selected".into() } },
+    ] {
+        ch.send_json(&request).unwrap();
+        assert!(matches!(ch.recv_json::<Response>().unwrap(), Response::Error { .. }));
+    }
 }
