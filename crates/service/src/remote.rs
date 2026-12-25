@@ -204,14 +204,41 @@ impl Agent {
         Ok(parent)
     }
 
+    /// Receive ROMs under the selected, existing console library, never a
+    /// PC-game folder or another available disk. A peer supplies only the
+    /// platform ID, not a filesystem path.
+    pub(crate) fn game_copy_destination_for(&self, game: &GameRef) -> Result<PathBuf, String> {
+        let Some(id) = game.key.strip_prefix("rom:") else {
+            return self.game_copy_destination();
+        };
+        let (system, _) = id.split_once('/').ok_or("The ROM has no console platform.")?;
+        if system.is_empty() || !system.bytes().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == b'_' || c == b'-') {
+            return Err("The ROM has an invalid console platform.".into());
+        }
+        self.store.reload_settings();
+        let root = self.store.settings.locked().rom_folders.first().cloned().ok_or("Select a ROM library first.")?;
+        let console = root.join(system);
+        if !root.is_dir() || !fs::symlink_metadata(&console).is_ok_and(|m| m.is_dir() && !m.file_type().is_symlink()) {
+            return Err(format!(
+                "The selected console folder is not available: {}. Reconnect its drive or choose the library first.",
+                console.display()
+            ));
+        }
+        Ok(console)
+    }
+
     /// Copies [`game`] from [`peer`] into this computer's first game folder,
     /// as a new folder named for it and its version, then rescans.
     pub fn accept(&self, peer: &PeerId, game: &GameRef, progress: &mut dyn gamecopy::Progress) -> Result<Accepted, String> {
-        let parent = self.game_copy_destination()?;
+        let parent = self.game_copy_destination_for(game)?;
         let mut s = self.reach(peer)?;
         if !s.states("offers_library") {
             s.bye();
             return Err(format!("{} does not offer its library to this computer.", self.store.device_name(peer)));
+        }
+        if game.key.starts_with("rom:") && !s.states("rom_copy") {
+            s.bye();
+            return Err("That device does not support selecting one ROM for transfer yet.".into());
         }
         s.ch.send_json(&Request::GameFiles { game: game.clone() }).map_err(|e| e.to_string())?;
         let folder = match s.ch.recv_json::<Response>().map_err(|e| e.to_string())? {
@@ -219,8 +246,18 @@ impl Agent {
             Response::Error { message, .. } => return Err(message),
             other => return Err(format!("It answered {other:?}.")),
         };
-        let name = free_name(&parent, &folder.name, folder.version.as_deref(), &game.title);
-        let copied: Copied = gamecopy::pull(&mut s.ch, game, &parent, &name, progress).map_err(|e| e.to_string())?;
+        let name = if game.key.starts_with("rom:") {
+            if !gamecopy::safe_folder_name(&folder.name) {
+                return Err("That ROM has no usable destination name.".into());
+            }
+            if fs::symlink_metadata(parent.join(&folder.name)).is_ok() {
+                return Err("That ROM's destination already exists; choose another library or manage the existing copy first.".into());
+            }
+            folder.name.clone()
+        } else {
+            free_name(&parent, &folder.name, folder.version.as_deref(), &game.title)
+        };
+        let copied: Copied = gamecopy::pull_manifest(&mut s.ch, game, &parent, &name, &folder, progress).map_err(|e| e.to_string())?;
         s.bye();
         let one = Accepted {
             key: game.key.clone(),
@@ -278,7 +315,9 @@ fn free_name(parent: &std::path::Path, theirs: &str, version: Option<&str>, titl
     let base = if base.is_empty() { "Game".to_string() } else { base };
     let mut name = base.clone();
     let mut n = 2;
-    while parent.join(&name).exists() || parent.join(format!("{name}{}", gamecopy::PART)).exists() {
+    // Keep the same name on an interrupted transfer. The new core verifies
+    // the partial's authenticated peer/game/manifest before any reuse.
+    while fs::symlink_metadata(parent.join(&name)).is_ok() {
         name = format!("{base} ({n})");
         n += 1;
     }
@@ -294,6 +333,8 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("dta-free-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(dir.join("Hades v1.0")).unwrap();
+        assert_eq!(free_name(&dir, "Hades v1.0", Some("1.0"), "Hades"), "Hades v1.0 (2)");
+        fs::create_dir(dir.join("Hades v1.0 (2).dtpart")).unwrap();
         assert_eq!(free_name(&dir, "Hades v1.0", Some("1.0"), "Hades"), "Hades v1.0 (2)");
         assert_eq!(free_name(&dir, "../up", Some("1.1"), "Hades: Deluxe"), "Hades_ Deluxe 1.1");
         assert_eq!(free_name(&dir, "", None, ".."), "Game");

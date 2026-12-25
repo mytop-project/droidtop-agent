@@ -142,7 +142,7 @@ fn a_computer_browses_accepts_and_asks_to_play_only_what_it_is_offered() {
 }
 
 #[test]
-fn a_rom_never_offers_its_console_directory_or_siblings() {
+fn a_rom_copies_only_the_requested_file_to_the_selected_console() {
     let desk_games = temp("rom-desk-games");
     let library = temp("rom-library");
     let snes = library.join("snes");
@@ -151,6 +151,17 @@ fn a_rom_never_offers_its_console_directory_or_siblings() {
     fs::write(snes.join("Sibling.sfc"), b"unrelated fixture").unwrap();
     fs::write(snes.join("Selected.srm"), b"disposable save fixture").unwrap();
     let desk = agent("ROM-Desk", &desk_games);
+    let lap_games = temp("rom-lap-games");
+    let lap_roms = temp("rom-lap-roms");
+    let lap_console = lap_roms.join("snes");
+    fs::create_dir(&lap_console).unwrap();
+    let lap = agent("ROM-Lap", &lap_games);
+    lap.store.settings.lock().unwrap().rom_folders = vec![lap_roms.clone()];
+    lap.store.save_settings().unwrap();
+    desk.store.add_device(lap.store.peer_id(), "ROM-Lap", Kind::Computer).unwrap();
+    lap.store.add_device(desk.store.peer_id(), "ROM-Desk", Kind::Computer).unwrap();
+    desk.store.set_offer(&lap.store.peer_id().to_hex(), Some(true), None);
+    desk.store.save_settings().unwrap();
     desk.store.settings.lock().unwrap().rom_folders = vec![library.clone()];
     desk.store.save_settings().unwrap();
     desk.rescan();
@@ -164,10 +175,19 @@ fn a_rom_never_offers_its_console_directory_or_siblings() {
     let found = scan.find(&game.key).expect("real ROM fixture must scan");
     assert_eq!(found.base.as_deref(), Some(snes.as_path()));
 
-    let stream = std::net::TcpStream::connect(serve_on_loopback(desk)).unwrap();
+    let at = serve_on_loopback(desk);
+    lap.store.seen(&desk.store.peer_id(), Some(at.clone()));
+    let stream = std::net::TcpStream::connect(at).unwrap();
     let mut ch = Channel::connect(stream, &key, &desk.store.peer_id()).unwrap();
+    ch.send_json(&Request::GameFiles { game: game.clone() }).unwrap();
+    match ch.recv_json::<Response>().unwrap() {
+        Response::GameFiles { folder } => {
+            assert_eq!(folder.files.len(), 1);
+            assert_eq!(folder.files[0].path, "Selected.sfc");
+        }
+        other => panic!("expected exact ROM manifest, got {other:?}"),
+    }
     for request in [
-        Request::GameFiles { game: game.clone() },
         Request::GameFileGet { game: game.clone(), path: "Sibling.sfc".into(), offset: 0 },
         Request::GameFileGet { game: game.clone(), path: "Selected.srm".into(), offset: 0 },
         // A forged key with the matching title must not bypass the restriction.
@@ -176,4 +196,29 @@ fn a_rom_never_offers_its_console_directory_or_siblings() {
         ch.send_json(&request).unwrap();
         assert!(matches!(ch.recv_json::<Response>().unwrap(), Response::Error { .. }));
     }
+
+    let copied = lap.accept(&desk.store.peer_id(), &game, &mut |_, _| {}).unwrap();
+    assert_eq!(copied.folder, lap_console.join("Selected"));
+    assert_eq!(fs::read(copied.folder.join("Selected.sfc")).unwrap(), b"selected fixture");
+    assert_eq!(fs::read_dir(&copied.folder).unwrap().count(), 1);
+    assert!(fs::read_dir(&lap_games).unwrap().next().is_none());
+    assert!(lap.accept(&desk.store.peer_id(), &game, &mut |_, _| {}).unwrap_err().contains("already exists"));
+    assert_eq!(fs::read_dir(&lap_console).unwrap().count(), 1);
+    use droidtop_agent_core::server::Host;
+    assert_eq!(Host::game_inbox_for(lap, &game).unwrap(), lap_console);
+
+    // Creating another ROM with the same canonical normalized ID must not
+    // silently substitute one of the two source files.
+    fs::create_dir(snes.join("duplicates")).unwrap();
+    fs::write(snes.join("duplicates/Selected.sfc"), b"ambiguous different fixture").unwrap();
+    desk.rescan();
+    assert!(Host::game_source(desk, &game).is_none());
+    assert!(lap.accept(&desk.store.peer_id(), &game, &mut |_, _| {}).is_err());
+
+    let missing = temp("missing-rom-drive");
+    fs::remove_dir(&missing).unwrap();
+    lap.store.settings.lock().unwrap().rom_folders = vec![missing.clone(), lap_roms.clone()];
+    lap.store.save_settings().unwrap();
+    assert!(Host::game_inbox_for(lap, &game).unwrap_err().contains("selected console folder is not available"));
+    assert!(!missing.exists());
 }

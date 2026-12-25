@@ -126,7 +126,7 @@ impl Host for Agent {
     }
 
     fn extra_features(&self) -> Vec<String> {
-        let mut features = Vec::new();
+        let mut features = vec!["rom_copy".to_string()];
         // It takes Android apps from paired devices, run by ATL on Linux (crate::apps).
         if cfg!(target_os = "linux") {
             features.push(droidtop_agent_core::apps::FEATURE.to_string());
@@ -193,10 +193,36 @@ impl Host for Agent {
         Some((found.base.clone().filter(|b| b.is_dir())?, found.game.install.version.clone()))
     }
 
+    fn game_source(&self, game: &GameRef) -> Option<droidtop_agent_core::gamecopy::GameSource> {
+        use droidtop_agent_core::gamecopy::GameSource;
+        if game.key.starts_with("rom:") {
+            // Resolve the raw ROM source before the library deduplicates
+            // identical title keys: no title fallback or arbitrary variant.
+            self.store.reload_settings();
+            let opts = crate::agent::scan_options(&self.store.settings.locked());
+            let found = match droidtop_agent_scan::rom_copy_source(&opts, &game.key) {
+                Ok(found) => found?,
+                Err(why) => {
+                    self.events.info("copy", why, json!({ "key": game.key }));
+                    return None;
+                }
+            };
+            return Some(GameSource::SingleFile {
+                path: PathBuf::from(found.game.install.path.as_ref()?),
+                version: found.game.install.version.clone(),
+            });
+        }
+        self.game_folder(game).map(|(path, version)| GameSource::Folder { path, version })
+    }
+
     /// A version a handheld sends goes to the person's first game folder:
     /// never into a store's own install folders.
     fn game_inbox(&self) -> std::result::Result<PathBuf, String> {
         self.game_copy_destination()
+    }
+
+    fn game_inbox_for(&self, game: &GameRef) -> std::result::Result<PathBuf, String> {
+        self.game_copy_destination_for(game)
     }
 
     fn game_arrived(&self, game: &GameRef, folder: &Path) {
