@@ -15,7 +15,9 @@
 //! windowcast's host follows the desktop it finds (KDE Plasma through KWin,
 //! or a wlroots compositor such as sway). There is no macOS host yet.
 
+use std::collections::BTreeMap;
 use std::path::Path;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{Receiver, Sender};
 use std::sync::{Arc, Mutex};
 
@@ -70,8 +72,7 @@ pub enum Hosting {
     /// This process: the embedded host.
     Here,
     /// Another program already listens on windowcast's port, most likely
-    /// windowcast's own app on the same identity and trusted list. It is used
-    /// as it is.
+    /// windowcast's own app on the same identity and trusted list. Embedded callers must refuse it.
     Elsewhere,
 }
 
@@ -80,6 +81,8 @@ pub enum Hosting {
 enum State {
     Off,
     Serving,
+    /// Waiting for the embedded runtime and all its sessions to stop.
+    Stopping,
     /// The host stopped, and why; the next ask starts it again.
     Stopped(String),
 }
@@ -99,7 +102,14 @@ pub struct Watcher {
 }
 
 /// The embedded host, started on demand.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum StreamScope {
+    GameWindows(Vec<String>),
+    Desktop,
+}
+
 pub struct Streamer {
+    generation: AtomicU64,
     state: Arc<Mutex<State>>,
     /// The serving host: its control (who is connected and what each
     /// watches), its windows, and the runtime it runs on, which a stream
@@ -115,6 +125,7 @@ struct Serving {
     control: Arc<windowcast_host::HostControl>,
     source: Arc<dyn windowcast_host::WindowSource>,
     runtime: tokio::runtime::Handle,
+    stop: Arc<Mutex<Option<tokio::sync::oneshot::Sender<()>>>>,
 }
 
 impl Default for Streamer {
@@ -126,6 +137,7 @@ impl Default for Streamer {
 impl Streamer {
     pub fn new() -> Self {
         Streamer {
+            generation: AtomicU64::new(0),
             state: Arc::new(Mutex::new(State::Off)),
             #[cfg(hosts)]
             serving: Mutex::new(None),
@@ -140,12 +152,16 @@ impl Streamer {
         if matches!(*state, State::Serving) {
             return Ok(Hosting::Here);
         }
+        if matches!(*state, State::Stopping) {
+            return Err("Windowcast is still stopping after a permission change. Try again shortly.".into());
+        }
         let hosting = match start(data_dir, Arc::clone(&self.state))? {
             Started::Here(_serving) => {
                 #[cfg(hosts)]
                 {
                     *self.serving.lock().unwrap_or_else(|e| e.into_inner()) = Some(_serving);
                 }
+                self.generation.fetch_add(1, Ordering::SeqCst);
                 *state = State::Serving;
                 Hosting::Here
             }
@@ -154,23 +170,69 @@ impl Streamer {
         Ok(hosting)
     }
 
-    /// Keeps the viewer `viewer` (hex) to the windows `globs` match, app id
-    /// or title (windowcast's `HostControl::limit_device`,
-    /// mytop-project/tracker#116); empty takes the limit away. Sessions it starts
-    /// after this use it. Nothing to do where this process does not serve.
-    pub fn limit_viewer(&self, viewer: &str, globs: Vec<String>) -> Result<(), String> {
+    /// Stops this embedded host and cancels all its sessions when permission
+    /// changes. The library/save sync agent stays up. A new streaming request
+    /// cannot restart the host until the old runtime has ended.
+    pub fn stop(&self) {
         #[cfg(hosts)]
         {
-            let peer = windowcast_identity::PeerId::from_hex(viewer).map_err(|e| format!("not a viewer id ({e})"))?;
-            if let Some(serving) = self.serving.lock().unwrap_or_else(|e| e.into_inner()).as_ref() {
-                serving.control.limit_device(peer, globs);
+            let mut state = self.state.lock().unwrap_or_else(|e| e.into_inner());
+            if matches!(*state, State::Serving) {
+                if let Some(serving) = self.serving.lock().unwrap_or_else(|e| e.into_inner()).take() {
+                    // A carried session uses the same gate, even without the listener stop flag.
+                    serving.control.set_stream_grants(Some(Default::default()));
+                    *state = State::Stopping;
+                    if let Some(stop) = serving.stop.lock().unwrap_or_else(|e| e.into_inner()).take() {
+                        let _ = stop.send(());
+                    }
+                }
             }
+        }
+    }
+
+    /// A runtime-local epoch: an unexpectedly stopped or restarted host
+    /// must never inherit grants from its predecessor.
+    pub fn grant_generation(&self) -> Option<u64> {
+        let state = self.state.lock().unwrap_or_else(|e| e.into_inner());
+        matches!(*state, State::Serving).then(|| self.generation.load(Ordering::SeqCst))
+    }
+
+    /// Replace the entire in-memory grant map. No shared-trust mutation.
+    /// Reject a stale runtime, malformed ID, or unsupported host.
+    pub fn replace_grants(
+        &self,
+        generation: u64,
+        scopes: &BTreeMap<String, StreamScope>,
+        validator: Arc<dyn Fn(&str) -> bool + Send + Sync>,
+    ) -> Result<(), String> {
+        #[cfg(hosts)]
+        {
+            use windowcast_host::StreamGrant;
+            let state = self.state.lock().unwrap_or_else(|e| e.into_inner());
+            if !matches!(*state, State::Serving) || self.generation.load(Ordering::SeqCst) != generation {
+                return Err("the streaming host changed".into());
+            }
+            let serving = self.serving.lock().unwrap_or_else(|e| e.into_inner());
+            let serving = serving.as_ref().ok_or("the streaming host is not serving")?;
+            let mut grants = std::collections::HashMap::new();
+            for (viewer, scope) in scopes {
+                if viewer.len() != 64 || !viewer.bytes().all(|b| b.is_ascii_hexdigit()) {
+                    return Err("not a viewer id".into());
+                }
+                let id = windowcast_identity::PeerId::from_hex(viewer).map_err(|e| format!("not a viewer id ({e})"))?;
+                let scope = match scope {
+                    StreamScope::GameWindows(globs) => StreamGrant::GameWindows(globs.clone()),
+                    StreamScope::Desktop => StreamGrant::Desktop,
+                };
+                grants.insert(id, scope);
+            }
+            serving.control.set_validated_stream_grants(grants, Arc::new(move |id| validator(&id.to_hex())));
             Ok(())
         }
         #[cfg(not(hosts))]
         {
-            let _ = (viewer, globs);
-            Ok(())
+            let _ = (generation, scopes, validator);
+            Err(remote_play_unavailable().into())
         }
     }
 
@@ -211,20 +273,31 @@ impl Streamer {
     /// host can serve it: another program on windowcast's port has its own
     /// listener and no way in to the tunnel.
     #[cfg(hosts)]
-    pub fn serve_carried(&self, data_dir: &Path, carried: Carried, first: Vec<u8>, address: String) -> Result<(), String> {
-        if self.ensure(data_dir)? == Hosting::Elsewhere {
-            return Err(format!(
-                "another program listens on windowcast's port {PORT}, so a stream from away cannot come through the agent's tunnel"
-            ));
+    pub fn serve_carried(&self, generation: u64, viewer: &str, carried: Carried, first: Vec<u8>, address: String) -> Result<(), String> {
+        let expected = windowcast_identity::PeerId::from_hex(viewer).map_err(|e| e.to_string())?;
+        // Watch/launch already admitted this viewer. The carrier is not a
+        // second way to start the host, and a late carrier cannot enter a
+        // new runtime after a restart.
+        let state = self.state.lock().unwrap_or_else(|e| e.into_inner());
+        if !matches!(*state, State::Serving) || generation != self.generation.load(Ordering::SeqCst) {
+            return Err("the streaming host changed".into());
         }
         let Some(serving) = self.serving.lock().unwrap_or_else(|e| e.into_inner()).clone() else {
             return Err("the streaming host is not serving".into());
         };
-        serving.runtime.block_on(carried::serve(carried, first, address, serving.control, serving.source))
+        drop(state);
+        serving.runtime.block_on(carried::serve(carried, first, address, serving.control, serving.source, expected))
     }
 
     #[cfg(not(hosts))]
-    pub fn serve_carried(&self, _data_dir: &Path, _carried: Carried, _first: Vec<u8>, _address: String) -> Result<(), String> {
+    pub fn serve_carried(
+        &self,
+        _generation: u64,
+        _viewer: &str,
+        _carried: Carried,
+        _first: Vec<u8>,
+        _address: String,
+    ) -> Result<(), String> {
         Err(remote_play_unavailable().into())
     }
 
@@ -235,6 +308,7 @@ impl Streamer {
             State::Off if supported() => "not started: it starts when a handheld asks to watch a game".into(),
             State::Off => remote_play_unavailable().into(),
             State::Serving => format!("streaming host on port {PORT}"),
+            State::Stopping => "streaming host stopping after a permission change".into(),
             State::Stopped(why) => format!("the streaming host stopped: {why}"),
         }
     }
@@ -303,15 +377,30 @@ fn start(data_dir: &Path, state: Arc<Mutex<State>>) -> Result<Started, String> {
     let config = HostConfig { listen: format!("0.0.0.0:{PORT}"), pairing: false, data_dir: data_dir.to_path_buf() };
     // The host's own control, kept so the window can show who is watching.
     let control = HostControl::open(&config).map_err(|e| format!("could not start the streaming host ({e})"))?;
-    let kept = Serving { control: Arc::clone(&control), source: Arc::clone(&source), runtime: runtime.handle().clone() };
+    // Install deny-all before the listener starts accepting, regardless of
+    // any Windowcast identities already pinned on disk for other purposes.
+    control.set_stream_grants(Some(Default::default()));
+    let (stop, stopped) = tokio::sync::oneshot::channel();
+    let kept = Serving {
+        control: Arc::clone(&control),
+        source: Arc::clone(&source),
+        runtime: runtime.handle().clone(),
+        stop: Arc::new(Mutex::new(Some(stop))),
+    };
     let serving = control;
     std::thread::Builder::new()
         .name("windowcast-host".into())
         .spawn(move || {
             let served = runtime.block_on(async move {
                 let listener = tokio::net::TcpListener::from_std(listener)?;
-                windowcast_host::serve_with(listener, serving, source).await
+                tokio::select! {
+                    result = windowcast_host::serve_with(listener, serving, source) => result,
+                    _ = stopped => Ok(()),
+                }
             });
+            // Drop the runtime before reporting Stopped; any tasks spawned
+            // by serve_with are cancelled before the next host can start.
+            drop(runtime);
             let why = match served {
                 Ok(()) => "it ended".to_string(),
                 Err(e) => e.to_string(),

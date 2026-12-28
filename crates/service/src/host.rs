@@ -9,7 +9,7 @@ use droidtop_agent_core::context::{AdapterOffer, RecordChange, Records};
 use droidtop_agent_core::copy::{Copy, CopyFile, CopyStore};
 use droidtop_agent_core::keys::PeerId;
 use droidtop_agent_core::library::Change;
-use droidtop_agent_core::proto::{Announcements, GameRef, Launch, Offer, StreamAsk};
+use droidtop_agent_core::proto::{Announcements, GameRef, Launch, Offer, StreamAsk, Watch};
 use droidtop_agent_core::saves::{Roots, SaveSpec};
 use droidtop_agent_core::server::Host;
 use droidtop_agent_core::{Error, Result};
@@ -46,44 +46,49 @@ struct Watching<'a> {
     /// The game's windows, for a handheld that may watch only the games it
     /// starts (crate::sharing).
     game_windows: Vec<String>,
+    /// Desktop requests must use the authenticated agent's own host.
+    desktop: bool,
+    issued: std::cell::Cell<Option<u64>>,
 }
 
 impl crate::launch::Watch for Watching<'_> {
     fn ready(&self) -> std::result::Result<Option<String>, String> {
+        let mut policy = self.agent.stream_policy.lock().unwrap_or_else(|e| e.into_inner());
+        let (_, desktop_allowed) = crate::stream_policy::current_pair(self.agent, self.peer)
+            .ok_or("This device cannot start games here or the pairing could not be verified.")?;
+        if self.desktop && !desktop_allowed {
+            return Err("Desktop sharing has not been allowed for this pairing.".into());
+        }
         if self.ask.via != "windowcast" {
             return Err(format!("this computer streams through windowcast only, not {:?}", self.ask.via));
         }
         if !droidtop_agent_stream::supported() {
             return Err(droidtop_agent_stream::remote_play_unavailable().into());
         }
+        if self.ask.viewer.len() != 64 || !self.ask.viewer.bytes().all(|b| b.is_ascii_hexdigit()) {
+            return Err("the handheld named no viewer windowcast can trust".into());
+        }
         let viewer = PeerId::from_hex(&self.ask.viewer).map_err(|_| "the handheld named no viewer windowcast can trust".to_string())?;
-        // What this handheld may watch (mytop-project/tracker#116): this game's windows, or every one.
-        let sharing = crate::sharing::of(&self.agent.store.dirs.config, &self.peer.to_hex());
-        let limit = match sharing {
-            crate::sharing::Sharing::Games if self.game_windows.is_empty() => {
+        if !self.agent.stream_monitor.load(std::sync::atomic::Ordering::Acquire) {
+            return Err("the streaming consent monitor is not running".into());
+        }
+        let scope = if self.desktop {
+            droidtop_agent_stream::StreamScope::Desktop
+        } else {
+            if self.game_windows.is_empty() {
                 return Err("Could not identify a window for this game.".into());
             }
-            crate::sharing::Sharing::Games => self.game_windows.clone(),
-            crate::sharing::Sharing::All => Vec::new(),
+            droidtop_agent_stream::StreamScope::GameWindows(self.game_windows.clone())
         };
-        let hosting = self.agent.streamer.ensure(&self.agent.store.dirs.computer)?;
-        if hosting == droidtop_agent_stream::Hosting::Elsewhere {
-            if sharing == crate::sharing::Sharing::Games {
-                return Err(format!(
-                    "Another program is using Windowcast port {}. Close it so Droidtop Agent can restrict sharing to this game.",
-                    droidtop_agent_stream::PORT
-                ));
-            }
-            self.agent.events.info(
-                "stream",
-                format!("Another program already listens on windowcast's port {}: the stream is its.", droidtop_agent_stream::PORT),
-                json!({ "port": droidtop_agent_stream::PORT }),
-            );
-        } else {
-            self.agent.streamer.limit_viewer(&self.ask.viewer, limit)?;
+        if self.agent.streamer.ensure(&self.agent.store.dirs.computer)? == droidtop_agent_stream::Hosting::Elsewhere {
+            return Err(format!(
+                "Another program is using Windowcast port {}. Close it so the agent can enforce the requested stream scope.",
+                droidtop_agent_stream::PORT
+            ));
         }
-        self.agent.store.set_viewer(self.peer, &viewer).map_err(|e| format!("could not trust the handheld's viewer ({e})"))?;
-        // On windowcast's own port, which the handheld assumes.
+        let issued = policy.admit(self.agent, self.peer, &viewer, scope)?;
+        self.issued.set(Some(issued));
+        // On Windowcast's own port, which the handheld assumes.
         Ok(None)
     }
 }
@@ -137,6 +142,7 @@ impl Host for Agent {
         // It can stream a game it starts (docs/DESIGN.md section 22).
         if droidtop_agent_stream::supported() {
             features.push("stream".into());
+            features.push("watch".into());
         }
         features
     }
@@ -158,11 +164,18 @@ impl Host for Agent {
         self.store.reload_settings();
         let installed = || self.fresh_scan(300).find(&game.key).is_some_and(|f| f.game.install.installed);
         let host = self.launcher.locked().clone();
-        let game_windows = match stream {
-            Some(_) => crate::sharing::game_globs(&game.title, self.game_folder(game).map(|(base, _)| base).as_deref()),
-            None => Vec::new(),
+        // A peer supplies a key and display title; only the local installed
+        // record may choose which windows are part of the game grant.
+        let game_windows = if stream.is_some() && self.store.may_launch(peer) {
+            self.fresh_scan(300)
+                .find(&game.key)
+                .filter(|f| f.game.install.installed)
+                .map(|f| crate::sharing::game_globs(&f.game.title, f.base.as_deref()))
+                .unwrap_or_default()
+        } else {
+            Vec::new()
         };
-        let watch = stream.map(|ask| Watching { agent: self, peer, ask, game_windows });
+        let watch = stream.map(|ask| Watching { agent: self, peer, ask, game_windows, desktop: false, issued: Default::default() });
         let outcome = crate::launch::launch(
             self.store.may_launch(peer),
             installed,
@@ -171,6 +184,11 @@ impl Host for Agent {
             host.as_deref(),
             watch.as_ref().map(|w| w as &dyn crate::launch::Watch),
         );
+        if !matches!(&outcome, Launch::Started { .. }) {
+            if let Some(serial) = watch.as_ref().and_then(|w| w.issued.get()) {
+                let _ = self.stream_policy.lock().unwrap_or_else(|e| e.into_inner()).cancel(self, peer, serial);
+            }
+        }
         let device = self.store.device_name(peer);
         let watched = if stream.is_some() { " to watch" } else { "" };
         self.events.info(
@@ -179,6 +197,29 @@ impl Host for Agent {
             json!({ "peer": peer.to_hex(), "device": device, "title": game.title, "key": game.key, "stream": stream.is_some(), "outcome": outcome }),
         );
         outcome
+    }
+
+    fn watch(&self, peer: &PeerId, stream: &StreamAsk) -> Watch {
+        self.store.reload_settings();
+        // A device can have been unpaired or lost launch permission since
+        // authentication. Check before starting a host or trusting a viewer.
+        let Some(device) = self.store.devices_now().into_iter().find(|d| d.id == peer.to_hex()) else {
+            return Watch::NotAllowed;
+        };
+        if !self.store.may_launch(peer) {
+            return Watch::NotAllowed;
+        }
+        if crate::sharing::of(&self.store.dirs.config, &device.id) == crate::sharing::Sharing::Games {
+            return Watch::GamesOnly;
+        }
+        if !crate::sharing::desktop_allowed(&self.store.dirs.config, &device) {
+            return Watch::NotAllowed;
+        }
+        use crate::launch::Watch as _;
+        match (Watching { agent: self, peer, ask: stream, game_windows: Vec::new(), desktop: true, issued: Default::default() }).ready() {
+            Ok(address) => Watch::Watching { address },
+            Err(message) => Watch::Failed { message },
+        }
     }
 
     fn game_folder(&self, game: &GameRef) -> Option<(PathBuf, Option<String>)> {
@@ -416,6 +457,55 @@ mod tests {
     use droidtop_agent_core::keys::DeviceKey;
     use droidtop_agent_core::pairing::Kind;
     use droidtop_agent_store::Dirs;
+
+    #[test]
+    fn desktop_watch_refuses_unpaired_denied_games_only_and_invalid_viewers_without_listening() {
+        let root = std::env::temp_dir().join(format!("dta-watch-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let dirs = Dirs { config: root.join("config"), data: root.join("data"), computer: root.join("host") };
+        for d in [&dirs.config, &dirs.data, &dirs.computer] {
+            std::fs::create_dir_all(d).unwrap();
+        }
+        let agent = Agent::open_in(dirs).unwrap();
+        let handheld = DeviceKey::generate().peer_id();
+        let viewer = DeviceKey::generate().peer_id();
+        let ask = StreamAsk { via: "windowcast".into(), viewer: viewer.to_hex() };
+        assert_eq!(Host::watch(&agent, &handheld, &ask), Watch::NotAllowed);
+        agent.store.add_device(handheld, "Pocket", Kind::Handheld).unwrap();
+        assert_eq!(Host::watch(&agent, &handheld, &ask), Watch::NotAllowed);
+        agent.store.settings.locked().launch_devices.push(handheld.to_hex());
+        agent.store.save_settings().unwrap();
+        crate::sharing::set(&agent.store.dirs.config, &handheld.to_hex(), crate::sharing::Sharing::Games).unwrap();
+        assert_eq!(Host::watch(&agent, &handheld, &ask), Watch::GamesOnly);
+        crate::sharing::set(&agent.store.dirs.config, &handheld.to_hex(), crate::sharing::Sharing::All).unwrap();
+        assert_eq!(Host::watch(&agent, &handheld, &ask), Watch::NotAllowed);
+        agent.set_desktop_watch(&handheld, true).unwrap();
+        let wrong_via = StreamAsk { via: "other".into(), viewer: viewer.to_hex() };
+        assert!(matches!(Host::watch(&agent, &handheld, &wrong_via), Watch::Failed { message } if message.contains("windowcast only")));
+        let wrong_viewer = StreamAsk { via: "windowcast".into(), viewer: "not-a-viewer".into() };
+        assert!(matches!(Host::watch(&agent, &handheld, &wrong_viewer), Watch::Failed { .. }));
+        assert!(agent.store.devices_now().iter().all(|d| d.viewer.is_none()));
+        let features = agent.extra_features();
+        assert_eq!(features.iter().any(|f| f == "watch"), droidtop_agent_stream::supported());
+        if !droidtop_agent_stream::supported() {
+            assert_eq!(
+                Host::watch(&agent, &handheld, &ask),
+                Watch::Failed { message: droidtop_agent_stream::remote_play_unavailable().into() }
+            );
+        }
+        agent.store.set_viewer(&handheld, &viewer).unwrap();
+        assert!(agent.store.is_trusted(&viewer));
+        agent.set_desktop_watch(&handheld, false).unwrap();
+        assert!(agent.store.is_trusted(&viewer));
+        assert_eq!(Host::watch(&agent, &handheld, &ask), Watch::NotAllowed);
+        agent.set_desktop_watch(&handheld, true).unwrap();
+        let mut re_paired = agent.store.devices_now().into_iter().find(|d| d.id == handheld.to_hex()).unwrap();
+        re_paired.paired_ms += 1;
+        assert!(!crate::sharing::desktop_allowed(&agent.store.dirs.config, &re_paired));
+        agent.store.remove_device(&handheld).unwrap();
+        assert_eq!(Host::watch(&agent, &handheld, &ask), Watch::NotAllowed);
+        let _ = std::fs::remove_dir_all(&root);
+    }
 
     #[test]
     fn a_handhelds_announcement_is_kept_and_answered_with_this_computers() {

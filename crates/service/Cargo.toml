@@ -45,6 +45,7 @@ roxmltree.workspace = true
 ureq.workspace = true
 # Service mode: windowcast's secure-screen helper (docs/DESIGN.md section 19).
 windowcast-secure-helper.workspace = true
+windowcast-identity.workspace = true
 
 [target.'cfg(windows)'.dependencies]
 # Asking Windows for administrator approval (UAC) to change service mode.

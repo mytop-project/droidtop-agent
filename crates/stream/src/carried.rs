@@ -110,12 +110,13 @@ pub async fn serve(
     address: String,
     control: std::sync::Arc<windowcast_host::HostControl>,
     source: std::sync::Arc<dyn windowcast_host::WindowSource>,
+    expected: windowcast_identity::PeerId,
 ) -> Result<(), String> {
     let runtime = Handle::current();
     let Carried { side_out, side_in, datagrams_out, datagrams_in } = carried;
     let stream = byte_stream(&runtime, side_out, side_in, first);
     let conduit = conduit(&runtime, datagrams_out, datagrams_in);
-    windowcast_host::serve_over(stream, address, control, source, conduit).await.map_err(|e| e.to_string())
+    windowcast_host::serve_over_for_peer(stream, address, control, source, conduit, expected).await.map_err(|e| e.to_string())
 }
 
 // Its dependencies are Linux x86_64's only (Cargo.toml).
@@ -177,11 +178,13 @@ mod tests {
         let mut viewer_trust = TrustStore::default();
         viewer_trust.pin(control.peer_id());
 
+        control.set_stream_grants(Some(std::collections::HashMap::from([(viewer.peer_id(), windowcast_host::StreamGrant::Desktop)])));
+        let expected = viewer.peer_id();
         let (computer, handheld) = tunnel();
         // The computer's side, as the agent's tunnel thread runs it.
         let host = tokio::task::spawn_blocking(move || {
             let first = computer.first_words().expect("the handheld spoke first");
-            Handle::current().block_on(serve(computer, first, "the tunnel".into(), control, Arc::new(NoWindows)))
+            Handle::current().block_on(serve(computer, first, "the tunnel".into(), control, Arc::new(NoWindows), expected))
         });
 
         // The handheld's side: the same join, then windowcast's client.

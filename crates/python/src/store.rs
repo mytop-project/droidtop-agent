@@ -18,6 +18,7 @@ pub fn fill(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(devices, m)?)?;
     m.add_function(wrap_pyfunction!(unpair, m)?)?;
     m.add_function(wrap_pyfunction!(set_launch, m)?)?;
+    m.add_function(wrap_pyfunction!(set_desktop_watch, m)?)?;
     m.add_function(wrap_pyfunction!(set_offer, m)?)?;
     m.add_function(wrap_pyfunction!(library, m)?)?;
     m.add_function(wrap_pyfunction!(set_mark, m)?)?;
@@ -94,6 +95,8 @@ fn devices(py: Python<'_>) -> PyResult<PyObject> {
                 v["trusted"] = json!(trusted);
                 v["fingerprint"] = json!(PeerId::from_hex(&d.id).ok().map(|p| cert::fingerprint_hex(&p)));
                 v["launch"] = json!(may_launch);
+                v["desktop_watch"] = json!(droidtop_agent_service::sharing::desktop_allowed(&a.store.dirs.config, &d));
+                v["stream_sharing"] = json!(droidtop_agent_service::sharing::of(&a.store.dirs.config, &d.id));
                 v["offered"] = json!(offer_for(&settings, &d));
                 v
             })
@@ -109,6 +112,7 @@ fn unpair(py: Python<'_>, id: String) -> PyResult<PyObject> {
     run(py, move || {
         let a = agent()?;
         let peer = one_device(&a.store, &id)?;
+        a.set_desktop_watch(&peer, false)?;
         a.store.remove_device(&peer).map_err(|e| e.to_string())?;
         Ok(json!(null))
     })
@@ -121,7 +125,8 @@ fn unpair(py: Python<'_>, id: String) -> PyResult<PyObject> {
 fn set_launch(py: Python<'_>, id: String, allowed: bool) -> PyResult<PyObject> {
     run(py, move || {
         let a = agent()?;
-        let id = one_device(&a.store, &id)?.to_hex();
+        let peer = one_device(&a.store, &id)?;
+        let id = peer.to_hex();
         {
             let mut s = a.store.settings.locked();
             s.launch_devices.retain(|d| *d != id);
@@ -130,6 +135,20 @@ fn set_launch(py: Python<'_>, id: String, allowed: bool) -> PyResult<PyObject> {
             }
         }
         a.store.save_settings().map_err(|e| e.to_string())?;
+        if !allowed {
+            a.set_desktop_watch(&peer, false)?;
+        }
+        Ok(json!(null))
+    })
+}
+
+/// Explicit permission to watch the desktop without launching a game.
+#[pyfunction]
+fn set_desktop_watch(py: Python<'_>, id: String, allowed: bool) -> PyResult<PyObject> {
+    run(py, move || {
+        let a = agent()?;
+        let peer = one_device(&a.store, &id)?;
+        a.set_desktop_watch(&peer, allowed)?;
         Ok(json!(null))
     })
 }

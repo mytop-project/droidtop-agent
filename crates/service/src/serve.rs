@@ -32,6 +32,29 @@ pub fn run(agent: Arc<Agent>) -> std::io::Result<()> {
     let stop = agent.stop.flag();
     agent.stop.listening_on(listener.local_addr()?);
 
+    // A bounded policy refresh sees changes written by a separate operator
+    // process while media is active. If it cannot start or dies, do not let
+    // the embedded host continue serving unverifiable permissions.
+    let monitor = agent.clone();
+    thread::Builder::new().name("droidtop-stream-consent".into()).spawn(move || {
+        struct Running<'a>(&'a Agent);
+        impl Drop for Running<'_> {
+            fn drop(&mut self) {
+                self.0.stream_monitor.store(false, Ordering::Release);
+                self.0.streamer.stop();
+            }
+        }
+        let _running = Running(&monitor);
+        monitor.stream_monitor.store(true, Ordering::Release);
+        while !monitor.stop.is_stopped() {
+            let outcome = monitor.stream_policy.lock().unwrap_or_else(|e| e.into_inner()).refresh(&monitor);
+            if let Err(error) = outcome {
+                monitor.events.warn("stream", format!("Could not reconcile streaming consent: {error}"), json!({}));
+            }
+            monitor.stop.sleep(Duration::from_millis(500));
+        }
+    })?;
+
     match UdpSocket::bind(("0.0.0.0", PORT)) {
         Ok(sock) => {
             let a = agent.clone();
@@ -214,7 +237,11 @@ fn away_stream(agent: &Arc<Agent>, peer: PeerId, carried: droidtop_agent_stream:
         let device = a.store.device_name(&peer);
         let detail = json!({ "peer": peer.to_hex(), "device": device });
         a.events.info("stream", format!("{device} is watching from away, through WireGuard."), detail.clone());
-        match a.streamer.serve_carried(&a.store.dirs.computer, carried, first, format!("{device} (WireGuard)")) {
+        let admission = a.stream_policy.lock().unwrap_or_else(|e| e.into_inner()).carried_viewer(&a, &peer);
+        let result = admission.and_then(|(generation, viewer)| {
+            a.streamer.serve_carried(generation, &viewer, carried, first, format!("{device} (WireGuard)"))
+        });
+        match result {
             Ok(()) => a.events.info("stream", format!("{device} stopped watching from away."), detail),
             Err(e) => a.events.warn("stream", format!("Streaming to {device} from away: {e}"), detail),
         }

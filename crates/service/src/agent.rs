@@ -3,9 +3,9 @@
 //! state.
 
 use droidtop_agent_core::sync::LockExt;
+use std::collections::BTreeMap;
 use std::io;
 use std::path::Path;
-use std::collections::BTreeMap;
 use std::sync::Mutex;
 use std::time::Instant;
 
@@ -46,6 +46,8 @@ pub struct Agent {
     /// windowcast's host, started the first time a handheld asks to watch a
     /// game it starts here (docs/DESIGN.md section 22).
     pub streamer: droidtop_agent_stream::Streamer,
+    pub(crate) stream_policy: std::sync::Mutex<crate::stream_policy::Grants>,
+    pub(crate) stream_monitor: std::sync::atomic::AtomicBool,
     /// Ends the recurring work and the listener ([`Agent::shutdown`]).
     pub stop: crate::periodic::Stop,
     /// Android apps offered to and by this computer (crate::apps).
@@ -68,14 +70,39 @@ impl Agent {
             events: Events::default(),
             launcher: Mutex::new(None),
             streamer: droidtop_agent_stream::Streamer::new(),
+            stream_policy: Default::default(),
+            stream_monitor: std::sync::atomic::AtomicBool::new(false),
             stop: crate::periodic::Stop::new(store.changes.clone()),
             apps: crate::apps::Apps::open(&store.dirs)?,
             store,
         })
     }
 
+    /// Explicit whole-desktop sharing for the current pairing, separate
+    /// from launch consent. Revocation disconnects only that viewer's desktop
+    /// lease and leaves shared identity trust and other streams intact.
+    pub fn set_desktop_watch(&self, peer: &droidtop_agent_core::keys::PeerId, allowed: bool) -> Result<(), String> {
+        let mut policy = self.stream_policy.lock().unwrap_or_else(|e| e.into_inner());
+        self.store.reload_settings();
+        let device = self.store.devices_now().into_iter().find(|d| d.id == peer.to_hex()).ok_or("This device is not paired.")?;
+        if allowed
+            && (!self.store.may_launch(peer) || crate::sharing::of(&self.store.dirs.config, &device.id) == crate::sharing::Sharing::Games)
+        {
+            return Err("Allow this device to start games and permit more than game windows before enabling desktop sharing.".into());
+        }
+        if !allowed {
+            policy.consent_changing(self, peer)?;
+        }
+        crate::sharing::set_desktop_allowed(&self.store.dirs.config, &device, allowed).map_err(|e| e.to_string())?;
+        policy.consent_written(self, peer)?;
+        Ok(())
+    }
+
     /// Stops everything `serve::run` started: its recurring tasks end and the listener returns.
     pub fn shutdown(&self) {
+        let _policy = self.stream_policy.lock().unwrap_or_else(|e| e.into_inner());
+        self.stream_monitor.store(false, std::sync::atomic::Ordering::Release);
+        self.streamer.stop();
         self.stop.stop();
     }
 
@@ -92,9 +119,16 @@ impl Agent {
 
     /// Local-only explicit profile approval; a peer's GameRef cannot choose
     /// its own config, save directory or ROM. Revalidation is per request.
-    pub fn configure_gba_save_profile(&self, game: &GameRef, config: &Path, approved_root: &Path, confirmed: bool)
-        -> Result<droidtop_agent_core::server::SaveFilePolicy, String> {
-        if !confirmed { return Err("Approve the exact RetroArch save directory and close mGBA first.".into()); }
+    pub fn configure_gba_save_profile(
+        &self,
+        game: &GameRef,
+        config: &Path,
+        approved_root: &Path,
+        confirmed: bool,
+    ) -> Result<droidtop_agent_core::server::SaveFilePolicy, String> {
+        if !confirmed {
+            return Err("Approve the exact RetroArch save directory and close mGBA first.".into());
+        }
         let options = scan_options(&self.store.settings.locked());
         let found = droidtop_agent_scan::rom_copy_source(&options, &game.key)?.ok_or("No unique installed ROM with that exact key.")?;
         let profile = crate::console_saves::Profile::resolve(&found, config, approved_root, crate::console_saves::retroarch_idle())?;

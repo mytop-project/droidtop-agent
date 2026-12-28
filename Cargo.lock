@@ -1859,7 +1859,7 @@ dependencies = [
  "tokio",
  "windowcast-agent-linux",
  "windowcast-host",
- "windowcast-identity 0.40.0",
+ "windowcast-identity 0.40.1",
 ]
 
 [[package]]
@@ -1936,6 +1936,7 @@ dependencies = [
  "sync-core",
  "sync-store",
  "ureq",
+ "windowcast-identity 0.40.1",
  "windowcast-secure-helper",
  "windows-sys 0.59.0",
  "winreg 0.52.0",
@@ -1950,7 +1951,7 @@ dependencies = [
  "windowcast-agent-linux",
  "windowcast-agent-windows",
  "windowcast-host",
- "windowcast-identity 0.40.0",
+ "windowcast-identity 0.40.1",
  "windowcast-protocol",
  "windowcast-transport",
  "windows-sys 0.59.0",
@@ -9263,8 +9264,8 @@ checksum = "712e227841d057c1ee1cd2fb22fa7e5a5461ae8e48fa2ca79ec42cfc1931183f"
 
 [[package]]
 name = "windowcast-accounts"
-version = "0.40.0"
-source = "git+https://github.com/mytop-project/windowcast?rev=9d1e9024757f40d402ad3657742d71292e9c297e#9d1e9024757f40d402ad3657742d71292e9c297e"
+version = "0.40.1"
+source = "git+https://github.com/mytop-project/windowcast?rev=bb77a93ecef49d50a333482ca961d6294b59d554#bb77a93ecef49d50a333482ca961d6294b59d554"
 dependencies = [
  "argon2",
  "base64 0.22.1",
@@ -9281,15 +9282,15 @@ dependencies = [
  "thiserror 1.0.69",
  "ureq",
  "url",
- "windowcast-identity 0.40.0",
+ "windowcast-identity 0.40.1",
  "windowcast-protocol",
  "windows",
 ]
 
 [[package]]
 name = "windowcast-agent-linux"
-version = "0.40.0"
-source = "git+https://github.com/mytop-project/windowcast?rev=9d1e9024757f40d402ad3657742d71292e9c297e#9d1e9024757f40d402ad3657742d71292e9c297e"
+version = "0.40.1"
+source = "git+https://github.com/mytop-project/windowcast?rev=bb77a93ecef49d50a333482ca961d6294b59d554#bb77a93ecef49d50a333482ca961d6294b59d554"
 dependencies = [
  "evdev",
  "libpulse-binding",
@@ -9298,11 +9299,13 @@ dependencies = [
  "serde_json",
  "thiserror 1.0.69",
  "tokio",
+ "wayland-backend",
  "wayland-client",
  "wayland-protocols",
  "wayland-protocols-misc",
  "wayland-protocols-plasma",
  "wayland-protocols-wlr",
+ "wayland-scanner",
  "windowcast-host",
  "windowcast-protocol",
  "windowcast-rdp",
@@ -9311,8 +9314,8 @@ dependencies = [
 
 [[package]]
 name = "windowcast-agent-windows"
-version = "0.40.0"
-source = "git+https://github.com/mytop-project/windowcast?rev=9d1e9024757f40d402ad3657742d71292e9c297e#9d1e9024757f40d402ad3657742d71292e9c297e"
+version = "0.40.1"
+source = "git+https://github.com/mytop-project/windowcast?rev=bb77a93ecef49d50a333482ca961d6294b59d554#bb77a93ecef49d50a333482ca961d6294b59d554"
 dependencies = [
  "tokio",
  "vigem-client",
@@ -9327,16 +9330,16 @@ dependencies = [
 
 [[package]]
 name = "windowcast-discovery"
-version = "0.40.0"
-source = "git+https://github.com/mytop-project/windowcast?rev=9d1e9024757f40d402ad3657742d71292e9c297e#9d1e9024757f40d402ad3657742d71292e9c297e"
+version = "0.40.1"
+source = "git+https://github.com/mytop-project/windowcast?rev=bb77a93ecef49d50a333482ca961d6294b59d554#bb77a93ecef49d50a333482ca961d6294b59d554"
 dependencies = [
  "thiserror 1.0.69",
 ]
 
 [[package]]
 name = "windowcast-host"
-version = "0.40.0"
-source = "git+https://github.com/mytop-project/windowcast?rev=9d1e9024757f40d402ad3657742d71292e9c297e#9d1e9024757f40d402ad3657742d71292e9c297e"
+version = "0.40.1"
+source = "git+https://github.com/mytop-project/windowcast?rev=bb77a93ecef49d50a333482ca961d6294b59d554#bb77a93ecef49d50a333482ca961d6294b59d554"
 dependencies = [
  "async-trait",
  "audiopus_sys",
@@ -9349,11 +9352,11 @@ dependencies = [
  "tracing",
  "windowcast-accounts",
  "windowcast-discovery",
- "windowcast-identity 0.40.0",
- "windowcast-pairing 0.40.0",
+ "windowcast-identity 0.40.1",
+ "windowcast-pairing 0.40.1",
  "windowcast-protocol",
  "windowcast-pty",
- "windowcast-rendezvous 0.40.0",
+ "windowcast-rendezvous 0.40.1",
  "windowcast-transport",
 ]
 
@@ -9369,8 +9372,8 @@ dependencies = [
 
 [[package]]
 name = "windowcast-identity"
-version = "0.40.0"
-source = "git+https://github.com/mytop-project/windowcast?rev=9d1e9024757f40d402ad3657742d71292e9c297e#9d1e9024757f40d402ad3657742d71292e9c297e"
+version = "0.40.1"
+source = "git+https://github.com/mytop-project/windowcast?rev=bb77a93ecef49d50a333482ca961d6294b59d554#bb77a93ecef49d50a333482ca961d6294b59d554"
 dependencies = [
  "ed25519-dalek 2.2.0",
  "rand_core 0.6.4",
@@ -9394,8 +9397,8 @@ dependencies = [
 
 [[package]]
 name = "windowcast-pairing"
-version = "0.40.0"
-source = "git+https://github.com/mytop-project/windowcast?rev=9d1e9024757f40d402ad3657742d71292e9c297e#9d1e9024757f40d402ad3657742d71292e9c297e"
+version = "0.40.1"
+source = "git+https://github.com/mytop-project/windowcast?rev=bb77a93ecef49d50a333482ca961d6294b59d554#bb77a93ecef49d50a333482ca961d6294b59d554"
 dependencies = [
  "hkdf 0.12.4",
  "hmac 0.12.1",
@@ -9403,14 +9406,14 @@ dependencies = [
  "sha2 0.10.9",
  "spake2",
  "thiserror 1.0.69",
- "windowcast-identity 0.40.0",
+ "windowcast-identity 0.40.1",
  "zeroize",
 ]
 
 [[package]]
 name = "windowcast-protocol"
-version = "0.40.0"
-source = "git+https://github.com/mytop-project/windowcast?rev=9d1e9024757f40d402ad3657742d71292e9c297e#9d1e9024757f40d402ad3657742d71292e9c297e"
+version = "0.40.1"
+source = "git+https://github.com/mytop-project/windowcast?rev=bb77a93ecef49d50a333482ca961d6294b59d554#bb77a93ecef49d50a333482ca961d6294b59d554"
 dependencies = [
  "bincode",
  "serde",
@@ -9419,16 +9422,16 @@ dependencies = [
 
 [[package]]
 name = "windowcast-pty"
-version = "0.40.0"
-source = "git+https://github.com/mytop-project/windowcast?rev=9d1e9024757f40d402ad3657742d71292e9c297e#9d1e9024757f40d402ad3657742d71292e9c297e"
+version = "0.40.1"
+source = "git+https://github.com/mytop-project/windowcast?rev=bb77a93ecef49d50a333482ca961d6294b59d554#bb77a93ecef49d50a333482ca961d6294b59d554"
 dependencies = [
  "portable-pty",
 ]
 
 [[package]]
 name = "windowcast-rdp"
-version = "0.40.0"
-source = "git+https://github.com/mytop-project/windowcast?rev=9d1e9024757f40d402ad3657742d71292e9c297e#9d1e9024757f40d402ad3657742d71292e9c297e"
+version = "0.40.1"
+source = "git+https://github.com/mytop-project/windowcast?rev=bb77a93ecef49d50a333482ca961d6294b59d554#bb77a93ecef49d50a333482ca961d6294b59d554"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -9473,8 +9476,8 @@ dependencies = [
 
 [[package]]
 name = "windowcast-rendezvous"
-version = "0.40.0"
-source = "git+https://github.com/mytop-project/windowcast?rev=9d1e9024757f40d402ad3657742d71292e9c297e#9d1e9024757f40d402ad3657742d71292e9c297e"
+version = "0.40.1"
+source = "git+https://github.com/mytop-project/windowcast?rev=bb77a93ecef49d50a333482ca961d6294b59d554#bb77a93ecef49d50a333482ca961d6294b59d554"
 dependencies = [
  "ed25519-dalek 2.2.0",
  "rand_core 0.6.4",
@@ -9489,8 +9492,8 @@ dependencies = [
 
 [[package]]
 name = "windowcast-secure-helper"
-version = "0.40.0"
-source = "git+https://github.com/mytop-project/windowcast?rev=9d1e9024757f40d402ad3657742d71292e9c297e#9d1e9024757f40d402ad3657742d71292e9c297e"
+version = "0.40.1"
+source = "git+https://github.com/mytop-project/windowcast?rev=bb77a93ecef49d50a333482ca961d6294b59d554#bb77a93ecef49d50a333482ca961d6294b59d554"
 dependencies = [
  "bincode",
  "serde",
@@ -9500,8 +9503,8 @@ dependencies = [
 
 [[package]]
 name = "windowcast-transport"
-version = "0.40.0"
-source = "git+https://github.com/mytop-project/windowcast?rev=9d1e9024757f40d402ad3657742d71292e9c297e#9d1e9024757f40d402ad3657742d71292e9c297e"
+version = "0.40.1"
+source = "git+https://github.com/mytop-project/windowcast?rev=bb77a93ecef49d50a333482ca961d6294b59d554#bb77a93ecef49d50a333482ca961d6294b59d554"
 dependencies = [
  "async-trait",
  "bytes",
@@ -9514,10 +9517,10 @@ dependencies = [
  "tracing",
  "webrtc",
  "windowcast-accounts",
- "windowcast-identity 0.40.0",
- "windowcast-pairing 0.40.0",
+ "windowcast-identity 0.40.1",
+ "windowcast-pairing 0.40.1",
  "windowcast-protocol",
- "windowcast-rendezvous 0.40.0",
+ "windowcast-rendezvous 0.40.1",
 ]
 
 [[package]]

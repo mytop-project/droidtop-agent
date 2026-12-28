@@ -5,8 +5,8 @@
 
 mod agent;
 pub mod apps;
-mod console_saves;
 pub mod autostart;
+mod console_saves;
 pub mod events;
 pub mod host;
 pub mod launch;
@@ -19,6 +19,7 @@ pub mod secure_screen;
 pub mod serve;
 pub mod share;
 pub mod sharing;
+mod stream_policy;
 pub mod syncthing;
 #[cfg(feature = "webdav")]
 pub mod webdav;

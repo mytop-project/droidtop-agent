@@ -12,7 +12,7 @@ use droidtop_agent_core::channel::Channel;
 use droidtop_agent_core::keys::DeviceKey;
 use droidtop_agent_core::library::{Install, ScannedGame};
 use droidtop_agent_core::pairing::Kind;
-use droidtop_agent_core::proto::{GameRef, Launch, Request, Response};
+use droidtop_agent_core::proto::{GameRef, Launch, Request, Response, StreamAsk, Watch};
 use droidtop_agent_core::server::serve;
 use droidtop_agent_service::Agent;
 use droidtop_agent_store::Dirs;
@@ -221,4 +221,47 @@ fn a_rom_copies_only_the_requested_file_to_the_selected_console() {
     lap.store.save_settings().unwrap();
     assert!(Host::game_inbox_for(lap, &game).unwrap_err().contains("selected console folder is not available"));
     assert!(!missing.exists());
+}
+
+/// Even an authenticated, already connected handheld must be separately allowed
+/// to watch. The decision follows current consent on every typed Watch request.
+#[test]
+fn desktop_watch_uses_current_permissions_over_an_authenticated_loopback_channel() {
+    let games = temp("watch-games");
+    let desk = agent("Watch-Desk", &games);
+    let device = DeviceKey::generate();
+    let peer = device.peer_id();
+    let viewer = DeviceKey::generate().peer_id();
+    desk.store.add_device(peer, "Pocket", Kind::Handheld).unwrap();
+    let at = serve_on_loopback(desk);
+    let stream = std::net::TcpStream::connect(at).unwrap();
+    stream.set_read_timeout(Some(std::time::Duration::from_secs(5))).unwrap();
+    stream.set_write_timeout(Some(std::time::Duration::from_secs(5))).unwrap();
+    let mut ch = Channel::connect(stream, &device, &desk.store.peer_id()).unwrap();
+    let mut ask = |via: &str| {
+        ch.send_json(&Request::Watch { stream: StreamAsk { via: via.into(), viewer: viewer.to_hex() } }).unwrap();
+        match ch.recv_json::<Response>().unwrap() {
+            Response::Watch { outcome } => outcome,
+            other => panic!("expected a typed Watch response, got {other:?}"),
+        }
+    };
+    assert_eq!(ask("windowcast"), Watch::NotAllowed);
+    desk.store.settings.lock().unwrap().launch_devices.push(peer.to_hex());
+    desk.store.save_settings().unwrap();
+    droidtop_agent_service::sharing::set(&desk.store.dirs.config, &peer.to_hex(), droidtop_agent_service::sharing::Sharing::Games).unwrap();
+    assert_eq!(ask("windowcast"), Watch::GamesOnly);
+    droidtop_agent_service::sharing::set(&desk.store.dirs.config, &peer.to_hex(), droidtop_agent_service::sharing::Sharing::All).unwrap();
+    assert_eq!(ask("windowcast"), Watch::NotAllowed);
+    desk.set_desktop_watch(&peer, true).unwrap();
+    // This exercises the real route without opening the streaming listener
+    // or any real desktop. The accepted protocol never guesses a transport.
+    assert!(matches!(ask("wrong-transport"), Watch::Failed { message } if message.contains("windowcast only")));
+    assert!(desk.store.devices_now().iter().all(|d| d.viewer.is_none()));
+    desk.set_desktop_watch(&peer, false).unwrap();
+    assert_eq!(ask("windowcast"), Watch::NotAllowed);
+    desk.set_desktop_watch(&peer, true).unwrap();
+    desk.store.settings.lock().unwrap().launch_devices.clear();
+    desk.store.save_settings().unwrap();
+    assert_eq!(ask("windowcast"), Watch::NotAllowed);
+    ch.send_json(&Request::Bye).unwrap();
 }

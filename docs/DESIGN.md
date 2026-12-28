@@ -1865,12 +1865,12 @@ Sandustry from the owner's Windows desktop to a Retroid Pocket 5.
   \"belong\" to either."), so it stays with the agent when the shared
   crates move to their own repos.
 - **Started when first asked, kept after.** Nothing listens until a
-  handheld first asks to watch a game; then the host serves on windowcast's
-  port 47100 (TCP, all interfaces) for the life of the process, at 60
-  frames a second, which windowcast steps down on a thin link. A host that
-  stops is started again at the next ask. When another program already
-  listens on 47100 (windowcast's own app) it is used as it is and the
-  agent says so in its events.
+  handheld makes an authorized launch-and-watch or desktop Watch request;
+  then the host serves on windowcast's port 47100 (TCP, all interfaces)
+  for the life of the process, at 60 frames a second, which windowcast
+  steps down on a thin link. It starts with no viewer grants. Another
+  process on the port is refused because the agent cannot enforce its
+  stream permissions.
 - **One identity, one trusted list.** The host's data folder is the
   agent's `Dirs::computer`, windowcast's host folder (section 3), so the
   stream answers with the computer's own id, which droidtop checks against
@@ -1882,6 +1882,7 @@ Sandustry from the owner's Windows desktop to a Retroid Pocket 5.
   switch, checked first), the agent records it as that device's `viewer`
   and pins it in the shared trusted list (`Store::set_viewer`), replacing
   the device's earlier viewer; unpairing the device unpins its viewer too.
+  This pin authenticates the viewer, but does not authorize a stream.
   A viewer that is a paired device's own id, another device's viewer or the
   computer's id is refused, so replacing it could never unpin something
   else.
@@ -1897,25 +1898,25 @@ Sandustry from the owner's Windows desktop to a Retroid Pocket 5.
   and otherwise answers `cannot_stream` without asking the computer to start
   anything.
 - **Windows and Linux.** On Linux the stream crate's `linux-host` feature,
-  which the agent and the app turn on and Pythia's build does not, embeds
+  which the agent and app turn on and Pythia may explicitly enable, embeds
   windowcast's seat source: KWin's own window, screencast and input
   protocols under KDE Plasma, the wlroots ones under sway and its kin. It
   adds PipeWire to the agent's Linux packages, and the agent has to run in
   the signed-in desktop session to reach its Wayland socket. There is no
   macOS host; there the agent states no `stream`.
-- **What a handheld may watch** (mytop-project/tracker#116): every window, the
-  default, or only the games it starts (`droidtop-agent sharing <id> all |
-  games`, or the choice beside each handheld under Streaming games on the
-  Status page), kept by device id in the agent's own
-  `stream-sharing.json`. With games, starting a game for that handheld
-  limits its viewer to the game's windows through windowcast's
-  `HostControl::limit_device`: the game's title anywhere in a window's
-  title, and each program at the top of its install folder (a Windows
-  window's app id is its program's name). The next game it starts replaces
-  the limit. Every window is the default because a handheld also streams
-  the computer's other applications (droidtop's Apps), which reach
-  windowcast without the agent and a game's limit would refuse. Built to the
-  recommendation, owner to confirm.
+- **What a handheld may watch** (mytop-project/tracker#116): a game launch
+  always uses its mapped windows, restricted to the game's title and
+  executable names. No map means no stream. A whole-desktop Watch request
+  instead requires an explicit local set_desktop_watch for the current
+  pairing, launch permission, and the legacy sharing choice not set to
+  games-only. The stream-sharing.json historical All value is not consent,
+  and old pairings acquire no desktop grant by migration. The current
+  pairing's marker and authenticated viewer are checked on admission; the
+  agent refreshes persisted policy and revokes changed leases. Game-window
+  leases end with their media or an expired start. A whole-desktop grant
+  permits normal windows and the desktop playback sink's verified monitor,
+  not shell, microphone or secure desktop. An authenticated carrier can
+  serve only the viewer belonging to its own paired handheld.
 - **From away, through the agent's tunnel** (mytop-project/tracker#113; the
   owner, 2026-10-28: "Our standard carrier tunnel is also a remote
   streaming tunnel"). Each WireGuard session (section 10) carries, beside
