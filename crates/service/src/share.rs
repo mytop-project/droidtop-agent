@@ -151,9 +151,13 @@ fn apply_saves(
         payload.push((f.clone(), blob));
         offset = end;
     }
-    if offset != contents.len() { return Err("save set contains unexpected trailing data".into()); }
+    if offset != contents.len() {
+        return Err("save set contains unexpected trailing data".into());
+    }
     // Already the same here (a live sync got there first): nothing to do.
-    if manifest::same(&current, &incoming) { return Ok(false); }
+    if manifest::same(&current, &incoming) {
+        return Ok(false);
+    }
     let archive = agent.store.dirs.archive().join(droidtop_agent_saves::file_key(&game.key));
     if !manifest::same(&current, &agreed) {
         // This computer's saves stay; authenticated incoming content is
@@ -342,7 +346,11 @@ mod tests {
         fs::create_dir(&saves).unwrap();
         fs::write(&outside, b"outside").unwrap();
         symlink(&outside, saves.join("fixture.sav")).unwrap();
-        f.agent.saves.user.locked().insert(game.key.clone(), UserSaves { patterns: vec!["<base>/fixture.sav".into()], base: Some(saves.clone()) });
+        f.agent
+            .saves
+            .user
+            .locked()
+            .insert(game.key.clone(), UserSaves { patterns: vec!["<base>/fixture.sav".into()], base: Some(saves.clone()) });
         send_save(&f, &peer, &game, b"outside", b"malicious");
         assert_eq!(fs::read(&outside).unwrap(), b"outside");
         assert!(saves.join("fixture.sav").is_symlink());
@@ -352,7 +360,10 @@ mod tests {
         send_save(&f, &peer, &game, b"before", b"after");
         assert_eq!(fs::read(saves.join("fixture.sav")).unwrap(), b"after");
         let archive = f.agent.store.dirs.archive().join(droidtop_agent_saves::file_key(&game.key));
-        assert_eq!(fs::read(droidtop_agent_core::savesync::copy_dir(&archive, &f.agent.store.name()).join("base/fixture.sav")).unwrap(), b"before");
+        assert_eq!(
+            fs::read(droidtop_agent_core::savesync::copy_dir(&archive, &f.agent.store.name()).join("base/fixture.sav")).unwrap(),
+            b"before"
+        );
     }
 
     fn game(key: &str) -> ScannedGame {
