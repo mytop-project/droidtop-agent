@@ -2689,7 +2689,7 @@ dependencies = [
 [[package]]
 name = "games-scan"
 version = "0.6.0"
-source = "git+https://github.com/mytop-project/mytop-games?rev=46bc03cdd1b80485c45a794a0f37e5a0bedca975#46bc03cdd1b80485c45a794a0f37e5a0bedca975"
+source = "git+https://github.com/mytop-project/mytop-games?rev=900971aa7aeb7eb508b68a94af180650a6b8a6f4#900971aa7aeb7eb508b68a94af180650a6b8a6f4"
 dependencies = [
  "dirs 5.0.1",
  "engines-detect",
@@ -7229,7 +7229,7 @@ checksum = "c62751faa8bc286982334a082fe125184a29fc89d17775766e4f891b7d726980"
 [[package]]
 name = "saves-locate"
 version = "0.5.0"
-source = "git+https://github.com/mytop-project/mytop-saves?rev=e965452cf14513187b02156e45165370319ca714#e965452cf14513187b02156e45165370319ca714"
+source = "git+https://github.com/mytop-project/mytop-saves?rev=35b1592a868cd748b4b3f6f89fbf26566d6d71a6#35b1592a868cd748b4b3f6f89fbf26566d6d71a6"
 dependencies = [
  "dirs 5.0.1",
  "flate2",

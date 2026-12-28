@@ -25,8 +25,8 @@ sync-apps = { git = "https://github.com/mytop-project/mytop-sync", rev = "c7b12a
 # service's optional `webdav` feature takes it, which the agent and the app turn on and Pythia's crates do not.
 net-remote = { git = "https://github.com/mytop-project/mytop-net", tag = "v0.2.6", default-features = false }
 # Coherent mytop-sync 0.5 source family: games 0.6, saves 0.5, plugins 0.6. Rev pins remain exact until release qualification.
-droidtop-agent-scan = { package = "games-scan", git = "https://github.com/mytop-project/mytop-games", rev = "46bc03cdd1b80485c45a794a0f37e5a0bedca975" }
-droidtop-agent-saves = { package = "saves-locate", git = "https://github.com/mytop-project/mytop-saves", rev = "e965452cf14513187b02156e45165370319ca714" }
+droidtop-agent-scan = { package = "games-scan", git = "https://github.com/mytop-project/mytop-games", rev = "900971aa7aeb7eb508b68a94af180650a6b8a6f4" }
+droidtop-agent-saves = { package = "saves-locate", git = "https://github.com/mytop-project/mytop-saves", rev = "35b1592a868cd748b4b3f6f89fbf26566d6d71a6" }
 droidtop-agent-contexts = { package = "plugins-contexts", git = "https://github.com/mytop-project/mytop-plugins", rev = "f0279b0b9ae96b8e1b6b7900fa80b0330f4acf01" }
 # windowcast's device identity and pairing, used as they are (docs/DESIGN.md
 # section 3). Pinned by commit; both crates are GPL-3.0-only, which is why
