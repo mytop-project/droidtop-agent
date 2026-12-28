@@ -2689,7 +2689,7 @@ dependencies = [
 [[package]]
 name = "games-scan"
 version = "0.6.0"
-source = "git+https://github.com/mytop-project/mytop-games?rev=be1bfb0cd3e8aa97de83cac5a317201df48b2f75#be1bfb0cd3e8aa97de83cac5a317201df48b2f75"
+source = "git+https://github.com/mytop-project/mytop-games?rev=46bc03cdd1b80485c45a794a0f37e5a0bedca975#46bc03cdd1b80485c45a794a0f37e5a0bedca975"
 dependencies = [
  "dirs 5.0.1",
  "engines-detect",
@@ -5889,7 +5889,7 @@ dependencies = [
 [[package]]
 name = "plugins-contexts"
 version = "0.6.0"
-source = "git+https://github.com/mytop-project/mytop-plugins?rev=f5ecf8d83fb98a012fec614a830069e8c5ad8d91#f5ecf8d83fb98a012fec614a830069e8c5ad8d91"
+source = "git+https://github.com/mytop-project/mytop-plugins?rev=f0279b0b9ae96b8e1b6b7900fa80b0330f4acf01#f0279b0b9ae96b8e1b6b7900fa80b0330f4acf01"
 dependencies = [
  "serde_json",
  "sha2 0.10.9",
@@ -7229,7 +7229,7 @@ checksum = "c62751faa8bc286982334a082fe125184a29fc89d17775766e4f891b7d726980"
 [[package]]
 name = "saves-locate"
 version = "0.5.0"
-source = "git+https://github.com/mytop-project/mytop-saves?rev=9f70675c268c0836d76ca4ec47a3140154b02815#9f70675c268c0836d76ca4ec47a3140154b02815"
+source = "git+https://github.com/mytop-project/mytop-saves?rev=e965452cf14513187b02156e45165370319ca714#e965452cf14513187b02156e45165370319ca714"
 dependencies = [
  "dirs 5.0.1",
  "flate2",
@@ -7996,7 +7996,7 @@ dependencies = [
 [[package]]
 name = "sync-apps"
 version = "0.5.0"
-source = "git+https://github.com/mytop-project/mytop-sync?rev=1a32588fb5ece83c1d7b43766820b7297377395b#1a32588fb5ece83c1d7b43766820b7297377395b"
+source = "git+https://github.com/mytop-project/mytop-sync?rev=c7b12ac2c79bd91fb87ec264ce72278ff7213197#c7b12ac2c79bd91fb87ec264ce72278ff7213197"
 dependencies = [
  "dirs 5.0.1",
  "serde",
@@ -8011,7 +8011,7 @@ dependencies = [
 [[package]]
 name = "sync-core"
 version = "0.5.0"
-source = "git+https://github.com/mytop-project/mytop-sync?rev=1a32588fb5ece83c1d7b43766820b7297377395b#1a32588fb5ece83c1d7b43766820b7297377395b"
+source = "git+https://github.com/mytop-project/mytop-sync?rev=c7b12ac2c79bd91fb87ec264ce72278ff7213197#c7b12ac2c79bd91fb87ec264ce72278ff7213197"
 dependencies = [
  "age",
  "boringtun",
@@ -8040,7 +8040,7 @@ dependencies = [
 [[package]]
 name = "sync-pair"
 version = "0.5.0"
-source = "git+https://github.com/mytop-project/mytop-sync?rev=1a32588fb5ece83c1d7b43766820b7297377395b#1a32588fb5ece83c1d7b43766820b7297377395b"
+source = "git+https://github.com/mytop-project/mytop-sync?rev=c7b12ac2c79bd91fb87ec264ce72278ff7213197#c7b12ac2c79bd91fb87ec264ce72278ff7213197"
 dependencies = [
  "if-addrs",
  "sync-core",
@@ -8050,7 +8050,7 @@ dependencies = [
 [[package]]
 name = "sync-store"
 version = "0.5.0"
-source = "git+https://github.com/mytop-project/mytop-sync?rev=1a32588fb5ece83c1d7b43766820b7297377395b#1a32588fb5ece83c1d7b43766820b7297377395b"
+source = "git+https://github.com/mytop-project/mytop-sync?rev=c7b12ac2c79bd91fb87ec264ce72278ff7213197#c7b12ac2c79bd91fb87ec264ce72278ff7213197"
 dependencies = [
  "dirs 5.0.1",
  "gethostname 0.5.0",

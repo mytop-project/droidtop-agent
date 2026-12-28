@@ -15,19 +15,19 @@ rust-version = "1.91"
 # The shared libraries (mytop-project/tracker#867): each a repository of its own that belongs to no program,
 # pinned coherently. All sync consumers use the same qualified source family and revision so Store and identity
 # types cannot split. Crate names remain those imported by this workspace.
-droidtop-agent-core = { package = "sync-core", git = "https://github.com/mytop-project/mytop-sync", rev = "1a32588fb5ece83c1d7b43766820b7297377395b" }
-droidtop-agent-store = { package = "sync-store", git = "https://github.com/mytop-project/mytop-sync", rev = "1a32588fb5ece83c1d7b43766820b7297377395b" }
-droidtop-agent-pair = { package = "sync-pair", git = "https://github.com/mytop-project/mytop-sync", rev = "1a32588fb5ece83c1d7b43766820b7297377395b" }
+droidtop-agent-core = { package = "sync-core", git = "https://github.com/mytop-project/mytop-sync", rev = "c7b12ac2c79bd91fb87ec264ce72278ff7213197" }
+droidtop-agent-store = { package = "sync-store", git = "https://github.com/mytop-project/mytop-sync", rev = "c7b12ac2c79bd91fb87ec264ce72278ff7213197" }
+droidtop-agent-pair = { package = "sync-pair", git = "https://github.com/mytop-project/mytop-sync", rev = "c7b12ac2c79bd91fb87ec264ce72278ff7213197" }
 # Android apps following the person between devices (mytop-sync docs/APPS.md, mytop-project/tracker#1012).
-sync-apps = { git = "https://github.com/mytop-project/mytop-sync", rev = "1a32588fb5ece83c1d7b43766820b7297377395b" }
+sync-apps = { git = "https://github.com/mytop-project/mytop-sync", rev = "c7b12ac2c79bd91fb87ec264ce72278ff7213197" }
 # mytop-net's share client, for store and forward through a WebDAV share (docs/DESIGN.md section 10,
 # transport 3; mytop-project/tracker#800). WebDAV only: no SFTP (russh) in the agent until it uses it. Only the
 # service's optional `webdav` feature takes it, which the agent and the app turn on and Pythia's crates do not.
 net-remote = { git = "https://github.com/mytop-project/mytop-net", tag = "v0.2.6", default-features = false }
 # Coherent mytop-sync 0.5 source family: games 0.6, saves 0.5, plugins 0.6. Rev pins remain exact until release qualification.
-droidtop-agent-scan = { package = "games-scan", git = "https://github.com/mytop-project/mytop-games", rev = "be1bfb0cd3e8aa97de83cac5a317201df48b2f75" }
-droidtop-agent-saves = { package = "saves-locate", git = "https://github.com/mytop-project/mytop-saves", rev = "9f70675c268c0836d76ca4ec47a3140154b02815" }
-droidtop-agent-contexts = { package = "plugins-contexts", git = "https://github.com/mytop-project/mytop-plugins", rev = "f5ecf8d83fb98a012fec614a830069e8c5ad8d91" }
+droidtop-agent-scan = { package = "games-scan", git = "https://github.com/mytop-project/mytop-games", rev = "46bc03cdd1b80485c45a794a0f37e5a0bedca975" }
+droidtop-agent-saves = { package = "saves-locate", git = "https://github.com/mytop-project/mytop-saves", rev = "e965452cf14513187b02156e45165370319ca714" }
+droidtop-agent-contexts = { package = "plugins-contexts", git = "https://github.com/mytop-project/mytop-plugins", rev = "f0279b0b9ae96b8e1b6b7900fa80b0330f4acf01" }
 # windowcast's device identity and pairing, used as they are (docs/DESIGN.md
 # section 3). Pinned by commit; both crates are GPL-3.0-only, which is why
 # this workspace is too.
