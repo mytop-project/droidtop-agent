@@ -499,9 +499,26 @@ mod tests {
         assert!(agent.store.is_trusted(&viewer));
         assert_eq!(Host::watch(&agent, &handheld, &ask), Watch::NotAllowed);
         agent.set_desktop_watch(&handheld, true).unwrap();
-        let mut re_paired = agent.store.devices_now().into_iter().find(|d| d.id == handheld.to_hex()).unwrap();
-        re_paired.paired_ms += 1;
+        let reviewed = agent.store.devices_now().into_iter().find(|d| d.id == handheld.to_hex()).unwrap();
+        // The actual persistent pairing record changes before a delayed UI action arrives.
+        agent.store.edit_devices(|devices| {
+            devices.iter_mut().find(|d| d.id == handheld.to_hex()).unwrap().paired_ms += 1;
+            ((), true)
+        });
+        let re_paired = agent.store.devices_now().into_iter().find(|d| d.id == handheld.to_hex()).unwrap();
         assert!(!crate::sharing::desktop_allowed(&agent.store.dirs.config, &re_paired));
+        assert!(agent.set_desktop_watch_for_pair(&handheld, reviewed.paired_ms, true).is_err());
+        assert!(!crate::sharing::desktop_allowed(&agent.store.dirs.config, &re_paired));
+        // The old ID-only API could grant the newly paired device; keep that local API,
+        // but never allow a delayed reviewed action to do the same.
+        agent.set_desktop_watch(&handheld, true).unwrap();
+        assert!(crate::sharing::desktop_allowed(&agent.store.dirs.config, &re_paired));
+        assert!(agent.set_desktop_watch_for_pair(&handheld, reviewed.paired_ms, false).is_err());
+        assert!(crate::sharing::desktop_allowed(&agent.store.dirs.config, &re_paired));
+        agent.set_desktop_watch_for_pair(&handheld, re_paired.paired_ms, false).unwrap();
+        assert!(!crate::sharing::desktop_allowed(&agent.store.dirs.config, &re_paired));
+        agent.set_desktop_watch_for_pair(&handheld, re_paired.paired_ms, true).unwrap();
+        assert!(crate::sharing::desktop_allowed(&agent.store.dirs.config, &re_paired));
         agent.store.remove_device(&handheld).unwrap();
         assert_eq!(Host::watch(&agent, &handheld, &ask), Watch::NotAllowed);
         let _ = std::fs::remove_dir_all(&root);

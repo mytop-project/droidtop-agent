@@ -82,9 +82,35 @@ impl Agent {
     /// from launch consent. Revocation disconnects only that viewer's desktop
     /// lease and leaves shared identity trust and other streams intact.
     pub fn set_desktop_watch(&self, peer: &droidtop_agent_core::keys::PeerId, allowed: bool) -> Result<(), String> {
+        self.set_desktop_watch_inner(peer, allowed, None)
+    }
+
+    /// Apply a consent action to the exact pairing that the local user reviewed.
+    /// The marker is keyed by this pairing generation, not just peer ID.
+    pub fn set_desktop_watch_for_pair(
+        &self,
+        peer: &droidtop_agent_core::keys::PeerId,
+        paired_ms: i64,
+        allowed: bool,
+    ) -> Result<(), String> {
+        if paired_ms <= 0 {
+            return Err("The current pairing could not be identified.".into());
+        }
+        self.set_desktop_watch_inner(peer, allowed, Some(paired_ms))
+    }
+
+    fn set_desktop_watch_inner(
+        &self,
+        peer: &droidtop_agent_core::keys::PeerId,
+        allowed: bool,
+        expected_pair: Option<i64>,
+    ) -> Result<(), String> {
         let mut policy = self.stream_policy.lock().unwrap_or_else(|e| e.into_inner());
         self.store.reload_settings();
         let device = self.store.devices_now().into_iter().find(|d| d.id == peer.to_hex()).ok_or("This device is not paired.")?;
+        if expected_pair.is_some_and(|paired_ms| device.paired_ms != paired_ms) {
+            return Err("This pairing changed. Review its streaming access again.".into());
+        }
         if allowed
             && (!self.store.may_launch(peer) || crate::sharing::of(&self.store.dirs.config, &device.id) == crate::sharing::Sharing::Games)
         {

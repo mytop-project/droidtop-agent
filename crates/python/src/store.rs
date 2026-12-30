@@ -144,11 +144,16 @@ fn set_launch(py: Python<'_>, id: String, allowed: bool) -> PyResult<PyObject> {
 
 /// Explicit permission to watch the desktop without launching a game.
 #[pyfunction]
-fn set_desktop_watch(py: Python<'_>, id: String, allowed: bool) -> PyResult<PyObject> {
+#[pyo3(signature = (id, allowed, paired_ms=None))]
+fn set_desktop_watch(py: Python<'_>, id: String, allowed: bool, paired_ms: Option<i64>) -> PyResult<PyObject> {
     run(py, move || {
         let a = agent()?;
         let peer = one_device(&a.store, &id)?;
-        a.set_desktop_watch(&peer, allowed)?;
+        if let Some(paired_ms) = paired_ms {
+            a.set_desktop_watch_for_pair(&peer, paired_ms, allowed)?;
+        } else {
+            a.set_desktop_watch(&peer, allowed)?;
+        }
         Ok(json!(null))
     })
 }
