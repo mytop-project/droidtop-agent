@@ -237,6 +237,12 @@ mod tests {
             let root = std::env::temp_dir().join(format!("dta-offline-offer-{name}-{}", std::process::id()));
             // Only our test fixture, not the real user's agent or game folders.
             fs::create_dir_all(&root).unwrap();
+            // macOS's system temporary directory can be reached through /var
+            // (a symlink to /private/var). The save resolver deliberately opens
+            // every component without following links. Resolve only this known,
+            // already-created fixture root; test links inside it still reach the
+            // production no-follow checks unchanged.
+            let root = root.canonicalize().unwrap();
             let dirs = Dirs { config: root.join("config"), data: root.join("data"), computer: root.join("host") };
             for dir in [&dirs.config, &dirs.data, &dirs.computer] {
                 fs::create_dir_all(dir).unwrap();
