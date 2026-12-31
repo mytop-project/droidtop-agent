@@ -1,14 +1,19 @@
 #!/bin/sh
 # Makes the Linux packages for one architecture from its built programs:
 #
-#   packaging/linux/build.sh --arch x86_64 --bins DIR --out DIR [--version V] [--release R]
+#   packaging/linux/build.sh --arch x86_64 --bins DIR --windowcast WC --out DIR [--version V] [--release R]
 #
-# DIR holds droidtop-agent and droidtop-agent-app built for that architecture.
+# DIR holds droidtop-agent and droidtop-agent-app built for that architecture, and the shared library they link,
+# libonii-windowcast.so.<ABI> (mytop-project/tracker#1035, built by scripts/stage-windowcast-lib.sh). WC is
+# windowcast's source at the commit Cargo.toml pins: the library's package is made from its own description
+# (packaging/linux/nfpm-libonii-windowcast.yaml), header and licence, so it is the same package windowcast offers.
 # In OUT it leaves, named for the architecture and the version:
 #   droidtop-agent-linux-<arch>.tar.zst      the portable tarball
 #   droidtop-agent-linux-<arch>.run          one runnable file (uruntime + squashfs)
 #   droidtop-agent_<ver>-<rel>_<amd64|arm64>.deb
 #   droidtop-agent-<ver>-<rel>.<x86_64|aarch64>.rpm
+#   libonii-windowcast<abi>_<wcver>-0_<amd64|arm64>.deb and libonii-windowcast<abi>-<wcver>-0.<arch>.rpm, which
+#   the agent's packages depend on (release 0, so any release windowcast publishes replaces it)
 # plus install.sh and uninstall.sh as they are, for `curl | sh`.
 #
 # Needs GNU tar, zstd, mksquashfs (squashfs-tools), curl and sha256sum. nfpm and
@@ -31,6 +36,7 @@ die() {
 
 ARCH=""
 BINDIR=""
+WC=""
 OUT=""
 VERSION=""
 RELEASE=1
@@ -39,6 +45,7 @@ while [ $# -gt 0 ]; do
     case $1 in
     --arch) ARCH=$2 ;;
     --bins) BINDIR=$2 ;;
+    --windowcast) WC=$2 ;;
     --out) OUT=$2 ;;
     --version) VERSION=$2 ;;
     --release) RELEASE=$2 ;;
@@ -47,13 +54,24 @@ while [ $# -gt 0 ]; do
     shift 2
 done
 case $ARCH in
-x86_64) NFPM_ARCH=amd64 NFPM_DL=x86_64 RPM_ARCH=x86_64 ;;
-aarch64) NFPM_ARCH=arm64 NFPM_DL=arm64 RPM_ARCH=aarch64 ;;
+x86_64) NFPM_ARCH=amd64 NFPM_DL=x86_64 RPM_ARCH=x86_64 DEB_MULTIARCH=x86_64-linux-gnu ;;
+aarch64) NFPM_ARCH=arm64 NFPM_DL=arm64 RPM_ARCH=aarch64 DEB_MULTIARCH=aarch64-linux-gnu ;;
 *) die "--arch is x86_64 or aarch64" ;;
 esac
 [ -d "$BINDIR" ] || die "--bins DIR is needed"
 [ -n "$OUT" ] || die "--out DIR is needed"
 for b in $BINS; do [ -x "$BINDIR/$b" ] || die "$BINDIR/$b is missing or not executable"; done
+[ -f "$WC/packaging/linux/nfpm-libonii-windowcast.yaml" ] || die "--windowcast WC is windowcast's source (no packaging/linux/nfpm-libonii-windowcast.yaml in '$WC')"
+# The shared library: its ABI (the soname's end, 0.41) and windowcast's version, from the source it was built from.
+WC_VERSION=$(sed -n '/^\[workspace.package\]/,/^\[/{s/^version *= *"\(.*\)"/\1/p}' "$WC/Cargo.toml" | head -n1)
+[ -n "$WC_VERSION" ] || die "no version in $WC/Cargo.toml"
+case $WC_VERSION in 0.*) ABI=0.$(echo "$WC_VERSION" | cut -d. -f2) ;; *) ABI=${WC_VERSION%%.*} ;; esac
+LIB=libonii-windowcast.so.$ABI
+[ -f "$BINDIR/$LIB" ] || die "$BINDIR/$LIB is missing"
+readelf -d "$BINDIR/$LIB" | grep -qF "Library soname: [$LIB]" || die "$BINDIR/$LIB does not carry the soname $LIB"
+for b in $BINS; do
+    readelf -d "$BINDIR/$b" | grep -qF "Shared library: [$LIB]" || die "$b does not link $LIB"
+done
 if [ -z "$VERSION" ]; then
     VERSION=$(sed -n '/^\[workspace.package\]/,/^\[/{s/^version *= *"\(.*\)"/\1/p}' "$root/Cargo.toml" | head -n1)
 fi
@@ -86,8 +104,10 @@ GLIBC_MIN=$(for b in $BINS; do grep -aoE 'GLIBC_[0-9]+\.[0-9]+(\.[0-9]+)?' "$BIN
 # ---- the tree every format is made from ------------------------------------
 dir=$NAME-linux-$ARCH
 S=$WORK/stage/$dir
-mkdir -p "$S/bin" "$S/share/applications" "$S/share/icons/hicolor/scalable/apps"
+mkdir -p "$S/bin" "$S/lib/$NAME" "$S/share/applications" "$S/share/icons/hicolor/scalable/apps"
 for b in $BINS; do install -m 755 "$BINDIR/$b" "$S/bin/$b"; done
+# Where the programs look for the library when no package installed it (their RUNPATH, crates/agent/build.rs).
+install -m 755 "$BINDIR/$LIB" "$S/lib/$NAME/$LIB"
 install -m 644 "$here/$DESKTOP_ID.desktop" "$S/share/applications/$DESKTOP_ID.desktop"
 install -m 644 "$here/$DESKTOP_ID.svg" "$S/share/icons/hicolor/scalable/apps/$DESKTOP_ID.svg"
 install -m 755 "$here/install.sh" "$here/uninstall.sh" "$S/"
@@ -124,15 +144,36 @@ mkdir -p "$P"
 sed 's|@BINDIR@|/usr/bin|' "$S/share/applications/$DESKTOP_ID.desktop" >"$P/$DESKTOP_ID.desktop"
 install -m 644 "$here/$NAME.service" "$P/$NAME.service"
 # nfpm does not expand its environment in file paths, so fill the config in.
-export NFPM_ARCH PKG_VERSION="$VERSION" PKG_RELEASE="$RELEASE" STAGE="$S" PKGFILES="$P" GLIBC_MIN
+export NFPM_ARCH PKG_VERSION="$VERSION" PKG_RELEASE="$RELEASE" STAGE="$S" PKGFILES="$P" GLIBC_MIN ABI WC_VERSION
 cp "$here/nfpm.yaml" "$WORK/nfpm.yaml"
-for v in NFPM_ARCH PKG_VERSION PKG_RELEASE STAGE PKGFILES GLIBC_MIN; do
+for v in NFPM_ARCH PKG_VERSION PKG_RELEASE STAGE PKGFILES GLIBC_MIN ABI WC_VERSION; do
     sed -i "s|\${$v}|$(printenv "$v")|g" "$WORK/nfpm.yaml"
 done
 # shellcheck disable=SC2016
 if grep -q '\${' "$WORK/nfpm.yaml"; then die "nfpm.yaml has a variable build.sh does not fill"; fi
 "$TOOLS/nfpm" package --config "$WORK/nfpm.yaml" --packager deb --target "$OUT/${NAME}_${FULL}_$NFPM_ARCH.deb"
 "$TOOLS/nfpm" package --config "$WORK/nfpm.yaml" --packager rpm --target "$OUT/$NAME-$FULL.$RPM_ARCH.rpm"
+
+# ---- 4. the shared library, a package of its own (windowcast's) --------------
+L=$WORK/libstage
+mkdir -p "$L/lib" "$L/include"
+install -m 755 "$BINDIR/$LIB" "$L/lib/$LIB"
+install -m 644 "$WC/abi/onii-windowcast.h" "$L/include/onii-windowcast.h"
+install -m 644 "$WC/LICENSE" "$L/LICENSE"
+printf '#!/bin/sh\nldconfig 2>/dev/null || true\n' >"$P/ldconfig.sh"
+chmod 755 "$P/ldconfig.sh"
+LIB_GLIBC_MIN=$(grep -aoE 'GLIBC_[0-9]+\.[0-9]+(\.[0-9]+)?' "$L/lib/$LIB" | sed 's/GLIBC_//' | sort -Vu | tail -n1)
+[ -n "$LIB_GLIBC_MIN" ] || LIB_GLIBC_MIN=2.17
+LIB_FULL=$WC_VERSION-0
+export PKG_VERSION="$WC_VERSION" PKG_RELEASE=0 STAGE="$L" DEB_MULTIARCH LIB_GLIBC_MIN
+cp "$WC/packaging/linux/nfpm-libonii-windowcast.yaml" "$WORK/nfpm-lib.yaml"
+for v in NFPM_ARCH PKG_VERSION PKG_RELEASE STAGE PKGFILES ABI DEB_MULTIARCH LIB_GLIBC_MIN; do
+    sed -i "s|\${$v}|$(printenv "$v")|g" "$WORK/nfpm-lib.yaml"
+done
+# shellcheck disable=SC2016
+if grep -q '\${' "$WORK/nfpm-lib.yaml"; then die "windowcast's nfpm-libonii-windowcast.yaml has a variable build.sh does not fill"; fi
+"$TOOLS/nfpm" package --config "$WORK/nfpm-lib.yaml" --packager deb --target "$OUT/libonii-windowcast${ABI}_${LIB_FULL}_$NFPM_ARCH.deb"
+"$TOOLS/nfpm" package --config "$WORK/nfpm-lib.yaml" --packager rpm --target "$OUT/libonii-windowcast$ABI-$LIB_FULL.$RPM_ARCH.rpm"
 
 # ---- the scripts as they are, for `curl | sh` ------------------------------
 install -m 755 "$here/install.sh" "$here/uninstall.sh" "$OUT/"

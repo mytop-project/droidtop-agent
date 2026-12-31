@@ -15,41 +15,42 @@ rust-version = "1.91"
 # The shared libraries (mytop-project/tracker#867): each a repository of its own that belongs to no program,
 # pinned coherently. All sync consumers use the same qualified source family and revision so Store and identity
 # types cannot split. Crate names remain those imported by this workspace.
-droidtop-agent-core = { package = "sync-core", git = "https://github.com/mytop-project/mytop-sync", rev = "c7b12ac2c79bd91fb87ec264ce72278ff7213197" }
-droidtop-agent-store = { package = "sync-store", git = "https://github.com/mytop-project/mytop-sync", rev = "c7b12ac2c79bd91fb87ec264ce72278ff7213197" }
-droidtop-agent-pair = { package = "sync-pair", git = "https://github.com/mytop-project/mytop-sync", rev = "c7b12ac2c79bd91fb87ec264ce72278ff7213197" }
+droidtop-agent-core = { package = "sync-core", git = "https://github.com/mytop-project/mytop-sync", rev = "e6bb104f54f8e3b7d3ec60bded5a55793252b39b" }
+droidtop-agent-store = { package = "sync-store", git = "https://github.com/mytop-project/mytop-sync", rev = "e6bb104f54f8e3b7d3ec60bded5a55793252b39b" }
+droidtop-agent-pair = { package = "sync-pair", git = "https://github.com/mytop-project/mytop-sync", rev = "e6bb104f54f8e3b7d3ec60bded5a55793252b39b" }
 # Android apps following the person between devices (mytop-sync docs/APPS.md, mytop-project/tracker#1012).
-sync-apps = { git = "https://github.com/mytop-project/mytop-sync", rev = "c7b12ac2c79bd91fb87ec264ce72278ff7213197" }
+sync-apps = { git = "https://github.com/mytop-project/mytop-sync", rev = "e6bb104f54f8e3b7d3ec60bded5a55793252b39b" }
 # mytop-net's share client, for store and forward through a WebDAV share (docs/DESIGN.md section 10,
 # transport 3; mytop-project/tracker#800). WebDAV only: no SFTP (russh) in the agent until it uses it. Only the
 # service's optional `webdav` feature takes it, which the agent and the app turn on and Pythia's crates do not.
 net-remote = { git = "https://github.com/mytop-project/mytop-net", tag = "v0.2.6", default-features = false }
-# Coherent mytop-sync 0.5 source family: games 0.6, saves 0.5, plugins 0.6. Rev pins remain exact until release qualification.
-droidtop-agent-scan = { package = "games-scan", git = "https://github.com/mytop-project/mytop-games", rev = "900971aa7aeb7eb508b68a94af180650a6b8a6f4" }
-droidtop-agent-saves = { package = "saves-locate", git = "https://github.com/mytop-project/mytop-saves", rev = "35b1592a868cd748b4b3f6f89fbf26566d6d71a6" }
-droidtop-agent-contexts = { package = "plugins-contexts", git = "https://github.com/mytop-project/mytop-plugins", rev = "f0279b0b9ae96b8e1b6b7900fa80b0330f4acf01" }
-# windowcast's device identity and pairing, used as they are (docs/DESIGN.md
-# section 3). Pinned by commit; both crates are GPL-3.0-only, which is why
-# this workspace is too.
-windowcast-identity = { git = "https://github.com/mytop-project/windowcast", rev = "bb77a93ecef49d50a333482ca961d6294b59d554" }
-windowcast-pairing = { git = "https://github.com/mytop-project/windowcast", rev = "bb77a93ecef49d50a333482ca961d6294b59d554" }
+# Coherent mytop-sync 0.6 source family: games 0.7, saves 0.6, plugins 0.7 (mytop-project/tracker#1035). Rev pins remain exact until release qualification.
+droidtop-agent-scan = { package = "games-scan", git = "https://github.com/mytop-project/mytop-games", rev = "16403e419e6784e719c3bf9f197e3e77a4dc2d69" }
+droidtop-agent-saves = { package = "saves-locate", git = "https://github.com/mytop-project/mytop-saves", rev = "a01a53d9f2f1ff18e323a122a4f1d091a9075632" }
+droidtop-agent-contexts = { package = "plugins-contexts", git = "https://github.com/mytop-project/mytop-plugins", rev = "38810952e13f74e62549cc4b0a9b33208d7cad3c" }
+# windowcast's device identity and pairing (docs/DESIGN.md section 3), called in the shared library
+# libonii-windowcast through its Rust wrapper (mytop-project/tracker#1035; the owner, 2026-12-31: "I definitely
+# wanna do dynamic linking from now on", "One C interface"). The wrapper is linked statically; the library is the
+# one installed copy (the libonii-windowcast0.41 package, the DLL beside the program, the copy in the portable
+# tarball's lib/droidtop-agent, or the wheel's own). Building or testing anything here needs the library staged
+# first: scripts/stage-windowcast-lib.sh. GPL-3.0-only, which is why this workspace is too.
+onii-windowcast-rs = { git = "https://github.com/mytop-project/windowcast", rev = "0bc11a42246c8f29c1dffeeea3914e56918f5cf8" }
 # windowcast's secure-screen helper and its client API (windowcast#467):
 # service mode, docs/DESIGN.md section 19. The same windowcast as above.
-windowcast-secure-helper = { git = "https://github.com/mytop-project/windowcast", rev = "bb77a93ecef49d50a333482ca961d6294b59d554" }
+windowcast-secure-helper = { git = "https://github.com/mytop-project/windowcast", rev = "0bc11a42246c8f29c1dffeeea3914e56918f5cf8" }
 # Rendezvous away from the LAN (Syncthing's global discovery, STUN, hole
-# punching), shared with windowcast rather than copied. windowcast v0.37.0 and
-# one commit (7359936).
-windowcast-rendezvous = { git = "https://github.com/mytop-project/windowcast", rev = "bb77a93ecef49d50a333482ca961d6294b59d554" }
+# punching), shared with windowcast rather than copied. The same windowcast as above.
+windowcast-rendezvous = { git = "https://github.com/mytop-project/windowcast", rev = "0bc11a42246c8f29c1dffeeea3914e56918f5cf8" }
 # windowcast's host and its Windows and Linux window sources: the agent streams
 # the window of a game it started for a handheld (docs/DESIGN.md section 22).
-# The same windowcast as above: release 0.40.0, protocol 17, with the KDE Plasma host.
-windowcast-host = { git = "https://github.com/mytop-project/windowcast", rev = "bb77a93ecef49d50a333482ca961d6294b59d554" }
-windowcast-agent-windows = { git = "https://github.com/mytop-project/windowcast", rev = "bb77a93ecef49d50a333482ca961d6294b59d554" }
-windowcast-agent-linux = { git = "https://github.com/mytop-project/windowcast", rev = "bb77a93ecef49d50a333482ca961d6294b59d554" }
+# The same windowcast as above: 0.41.0, protocol 18 (talks to 17 peers too), with the KDE Plasma host.
+windowcast-host = { git = "https://github.com/mytop-project/windowcast", rev = "0bc11a42246c8f29c1dffeeea3914e56918f5cf8" }
+windowcast-agent-windows = { git = "https://github.com/mytop-project/windowcast", rev = "0bc11a42246c8f29c1dffeeea3914e56918f5cf8" }
+windowcast-agent-linux = { git = "https://github.com/mytop-project/windowcast", rev = "0bc11a42246c8f29c1dffeeea3914e56918f5cf8" }
 # windowcast's transport and protocol: the conduit a stream through the
 # agent's tunnel takes (mytop-project/tracker#113). The same windowcast as above.
-windowcast-transport = { git = "https://github.com/mytop-project/windowcast", rev = "bb77a93ecef49d50a333482ca961d6294b59d554" }
-windowcast-protocol = { git = "https://github.com/mytop-project/windowcast", rev = "bb77a93ecef49d50a333482ca961d6294b59d554" }
+windowcast-transport = { git = "https://github.com/mytop-project/windowcast", rev = "0bc11a42246c8f29c1dffeeea3914e56918f5cf8" }
+windowcast-protocol = { git = "https://github.com/mytop-project/windowcast", rev = "0bc11a42246c8f29c1dffeeea3914e56918f5cf8" }
 ed25519-dalek = { version = "2.1", features = ["rand_core"] }
 x25519-dalek = { version = "2", features = ["static_secrets"] }
 # Userspace WireGuard (BSD-3-Clause) and a userspace TCP stack to carry the

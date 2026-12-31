@@ -6,7 +6,7 @@
 //! agent in its own process, gets it through the agent.
 //!
 //! The host uses the identity and trusted list the agent already shares
-//! with windowcast on this computer (`windowcast_identity::computer_dir`),
+//! with windowcast on this computer (`onii_windowcast_rs::computer_dir`),
 //! so a handheld's stream answers as the computer it paired with. PIN
 //! pairing stays closed: a handheld's viewer is trusted because the agent
 //! pinned it for a paired handheld that may start games here.
@@ -219,7 +219,7 @@ impl Streamer {
                 if viewer.len() != 64 || !viewer.bytes().all(|b| b.is_ascii_hexdigit()) {
                     return Err("not a viewer id".into());
                 }
-                let id = windowcast_identity::PeerId::from_hex(viewer).map_err(|e| format!("not a viewer id ({e})"))?;
+                let id = onii_windowcast_rs::PeerId::from_hex(viewer).map_err(|e| format!("not a viewer id ({e})"))?;
                 let scope = match scope {
                     StreamScope::GameWindows(globs) => StreamGrant::GameWindows(globs.clone()),
                     StreamScope::Desktop => StreamGrant::Desktop,
@@ -274,7 +274,7 @@ impl Streamer {
     /// listener and no way in to the tunnel.
     #[cfg(hosts)]
     pub fn serve_carried(&self, generation: u64, viewer: &str, carried: Carried, first: Vec<u8>, address: String) -> Result<(), String> {
-        let expected = windowcast_identity::PeerId::from_hex(viewer).map_err(|e| e.to_string())?;
+        let expected = onii_windowcast_rs::PeerId::from_hex(viewer).map_err(|e| e.to_string())?;
         // Watch/launch already admitted this viewer. The carrier is not a
         // second way to start the host, and a late carrier cannot enter a
         // new runtime after a restart.

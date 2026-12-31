@@ -23,6 +23,8 @@ droidtop-agent-scan.workspace = true
 droidtop-agent-saves.workspace = true
 droidtop-agent-core.workspace = true
 serde_json.workspace = true
+# The shared library's version is checked when the module is imported (mytop-project/tracker#1035, 7.4).
+onii-windowcast-rs.workspace = true
 # The stable ABI (abi3) from Python 3.10 on: one wheel per system serves
 # every newer Python. generate-import-lib lets Windows link without an
 # installed Python; build.rs adds macOS's link arguments for an extension.

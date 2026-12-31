@@ -18,6 +18,18 @@ mod tray;
 mod ui;
 
 fn main() {
+    // The shared library this program links must be new enough (mytop-project/tracker#1035, 7.4): say so in a
+    // window, since the app has no console on Windows.
+    if let Some(problem) = onii_windowcast_rs::library_problem("droidtop-agent") {
+        eprintln!("{problem}");
+        rfd::MessageDialog::new()
+            .set_level(rfd::MessageLevel::Error)
+            .set_title("droidtop-agent")
+            .set_description(problem)
+            .set_buttons(rfd::MessageButtons::Ok)
+            .show();
+        std::process::exit(1);
+    }
     let hidden = std::env::args().skip(1).any(|a| a == "--hidden");
     let agent = match Agent::open() {
         Ok(agent) => Arc::new(agent),

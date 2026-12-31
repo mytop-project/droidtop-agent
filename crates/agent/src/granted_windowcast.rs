@@ -6,9 +6,9 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
+use onii_windowcast_rs::{HOST_IDENTITY_FILE, HOST_TRUST_FILE};
 use windowcast_agent_linux::{GrantedWindowSource, Options};
 use windowcast_host::{command::NoCommands, HostConfig, HostControl, WindowSource};
-use windowcast_identity::{HOST_IDENTITY_FILE, HOST_TRUST_FILE};
 
 pub const USAGE: &str = "droidtop-agent share-granted-window --listen ADDRESS:PORT --state DIRECTORY";
 

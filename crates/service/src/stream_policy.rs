@@ -27,8 +27,8 @@ fn current_pair_paths(config: &Path, trust_path: &Path, peer: &PeerId) -> Option
         return None;
     }
     let d = devices.into_iter().find(|device| device.id == id && device.paired_ms > 0)?;
-    let trusted = windowcast_identity::TrustStore::load(trust_path).ok()?;
-    if !trusted.is_pinned(&windowcast_identity::PeerId::from_hex(&id).ok()?) {
+    let trusted = onii_windowcast_rs::TrustStore::load(trust_path).ok()?;
+    if !trusted.is_pinned(&onii_windowcast_rs::PeerId::from_hex(&id).ok()?) {
         return None;
     }
     let sharing = sharing::checked_of(config, &id).ok()?;
@@ -36,11 +36,11 @@ fn current_pair_paths(config: &Path, trust_path: &Path, peer: &PeerId) -> Option
     Some((d, desktop))
 }
 
-fn viewer_id(viewer: &str) -> Option<windowcast_identity::PeerId> {
+fn viewer_id(viewer: &str) -> Option<onii_windowcast_rs::PeerId> {
     if viewer.len() != 64 || !viewer.bytes().all(|b| b.is_ascii_hexdigit()) {
         return None;
     }
-    windowcast_identity::PeerId::from_hex(viewer).ok()
+    onii_windowcast_rs::PeerId::from_hex(viewer).ok()
 }
 
 #[derive(Clone)]
@@ -223,7 +223,7 @@ fn valid_paths(config: &Path, trust_path: &Path, peer: &PeerId, lease: &Lease) -
         return false;
     }
     let Some(viewer) = viewer_id(&lease.viewer) else { return false };
-    windowcast_identity::TrustStore::load(trust_path).is_ok_and(|trust| trust.is_pinned(&viewer))
+    onii_windowcast_rs::TrustStore::load(trust_path).is_ok_and(|trust| trust.is_pinned(&viewer))
 }
 
 #[cfg(test)]

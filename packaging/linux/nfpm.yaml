@@ -35,6 +35,8 @@ overrides:
     depends:
       - libc6 (>= ${GLIBC_MIN})
       - libgcc-s1
+      # The shared library the programs link (mytop-project/tracker#1035).
+      - libonii-windowcast${ABI} (>= ${WC_VERSION})
       - libstdc++6
       - libpulse0
       - libpipewire-0.3-0
@@ -49,6 +51,7 @@ overrides:
     depends:
       - glibc >= ${GLIBC_MIN}
       - libgcc
+      - libonii-windowcast${ABI} >= ${WC_VERSION}
       - libstdc++
       - pulseaudio-libs
       - pipewire-libs

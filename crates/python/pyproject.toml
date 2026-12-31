@@ -11,4 +11,7 @@ dynamic = ["version"]
 
 [tool.maturin]
 # The wheel's version is the crate's; CI adds its run number.
-module-name = "droidtop_agent"
+# The package droidtop_agent (python/droidtop_agent) holds the extension module, also named droidtop_agent, and,
+# in a wheel CI builds, the shared library libonii-windowcast beside it (mytop-project/tracker#1035, 7.3).
+python-source = "python"
+module-name = "droidtop_agent.droidtop_agent"

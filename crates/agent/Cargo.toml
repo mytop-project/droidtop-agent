@@ -6,6 +6,8 @@ edition.workspace = true
 license.workspace = true
 repository.workspace = true
 rust-version.workspace = true
+# Where the programs find the shared library libonii-windowcast when it is carried beside them (build.rs).
+build = "build.rs"
 
 # The command line: a thin host over the agent's crates (docs/DESIGN.md section 13).
 [[bin]]
@@ -20,16 +22,17 @@ droidtop-agent-saves.workspace = true
 droidtop-agent-pair.workspace = true
 droidtop-agent-contexts.workspace = true
 serde_json.workspace = true
+# The shared library's version is checked first thing at start (mytop-project/tracker#1035, 7.4).
+onii-windowcast-rs.workspace = true
 
 [target.'cfg(target_os = "linux")'.dependencies.droidtop-agent-devices]
 path = "../devices"
 
 [features]
-granted-windowcast = ["dep:libc", "dep:tokio", "dep:windowcast-agent-linux", "dep:windowcast-host", "dep:windowcast-identity"]
+granted-windowcast = ["dep:libc", "dep:tokio", "dep:windowcast-agent-linux", "dep:windowcast-host"]
 
 [target.'cfg(target_os = "linux")'.dependencies]
 libc = { version = "0.2", optional = true }
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "time"], optional = true }
 windowcast-agent-linux = { workspace = true, optional = true }
 windowcast-host = { workspace = true, optional = true }
-windowcast-identity = { workspace = true, optional = true }

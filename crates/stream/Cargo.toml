@@ -17,7 +17,7 @@ path = "src/lib.rs"
 # so Pythia's build does not take it; the agent and the app turn it on.
 linux-host = [
     "dep:windowcast-host",
-    "dep:windowcast-identity",
+    "dep:onii-windowcast-rs",
     "dep:windowcast-agent-linux",
     "dep:windowcast-transport",
     "dep:bytes",
@@ -29,7 +29,7 @@ linux-host = [
 # macOS build carry none of it.
 [target.'cfg(windows)'.dependencies]
 windowcast-host.workspace = true
-windowcast-identity.workspace = true
+onii-windowcast-rs.workspace = true
 windowcast-agent-windows.workspace = true
 windowcast-transport.workspace = true
 bytes = "1"
@@ -38,7 +38,7 @@ windows-sys = { workspace = true, features = ["Win32_UI_HiDpi"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 windowcast-host = { workspace = true, optional = true }
-windowcast-identity = { workspace = true, optional = true }
+onii-windowcast-rs = { workspace = true, optional = true }
 windowcast-agent-linux = { workspace = true, optional = true }
 windowcast-transport = { workspace = true, optional = true }
 bytes = { version = "1", optional = true }
@@ -49,7 +49,7 @@ tokio = { version = "1", features = ["rt-multi-thread", "net", "io-util", "sync"
 # its host there, and it needs libpam (CI installs libpam0g-dev).
 [target.'cfg(all(target_os = "linux", target_arch = "x86_64"))'.dev-dependencies]
 windowcast-host.workspace = true
-windowcast-identity.workspace = true
+onii-windowcast-rs.workspace = true
 windowcast-transport.workspace = true
 windowcast-protocol.workspace = true
 bytes = "1"

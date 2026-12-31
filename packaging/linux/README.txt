@@ -9,6 +9,7 @@ See the project's Linux installation guide for Windowcast setup.
 In this package
   bin/droidtop-agent       the command line and the background service
   bin/droidtop-agent-app   the window and tray icon
+  lib/droidtop-agent/      libonii-windowcast, the shared library both link
   install.sh               per-user install, no root
   uninstall.sh             removes what install.sh put down
   LICENSE                  GPL-3.0-only
@@ -33,7 +34,9 @@ session (Wayland or X11); the tray icon appears where the desktop shows
 StatusNotifier icons. The portable command-line binary also needs the system
 runtime libraries for PulseAudio, PipeWire, XKB, PAM, Kerberos GSSAPI and
 C++. The .deb
-and .rpm declare these dependencies for their package managers.
+and .rpm declare these dependencies for their package managers, and take
+libonii-windowcast from its own package (libonii-windowcast0.41), released
+beside them.
 The agent listens on port 47610 (TCP and UDP) on the
 local network and UDP 47611 for WireGuard.
 

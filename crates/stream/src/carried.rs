@@ -110,7 +110,7 @@ pub async fn serve(
     address: String,
     control: std::sync::Arc<windowcast_host::HostControl>,
     source: std::sync::Arc<dyn windowcast_host::WindowSource>,
-    expected: windowcast_identity::PeerId,
+    expected: onii_windowcast_rs::PeerId,
 ) -> Result<(), String> {
     let runtime = Handle::current();
     let Carried { side_out, side_in, datagrams_out, datagrams_in } = carried;
@@ -125,8 +125,8 @@ mod tests {
     use std::sync::mpsc;
     use std::sync::Arc;
 
+    use onii_windowcast_rs::{Identity, TrustStore};
     use windowcast_host::{FrameSource, HostConfig, HostControl, WindowSource};
-    use windowcast_identity::{Identity, TrustStore};
     use windowcast_protocol::{ControlMessage, VideoCodec, WindowId, WindowInfo};
     use windowcast_transport::{ClientCredential, Session};
 
@@ -173,7 +173,7 @@ mod tests {
         let viewer = Identity::generate();
         let mut trusted = TrustStore::default();
         trusted.pin(viewer.peer_id());
-        trusted.save(&dir.join(windowcast_identity::HOST_TRUST_FILE)).unwrap();
+        trusted.save(&dir.join(onii_windowcast_rs::HOST_TRUST_FILE)).unwrap();
         let control = HostControl::open(&HostConfig { listen: "127.0.0.1:0".into(), pairing: false, data_dir: dir.clone() }).unwrap();
         let mut viewer_trust = TrustStore::default();
         viewer_trust.pin(control.peer_id());

@@ -168,6 +168,10 @@ pub fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
 
 #[pymodule]
 fn droidtop_agent(m: &Bound<'_, PyModule>) -> PyResult<()> {
+    // The shared library this module links must be new enough (mytop-project/tracker#1035, 7.4).
+    if let Some(problem) = onii_windowcast_rs::library_problem("droidtop_agent") {
+        return Err(pyo3::exceptions::PyImportError::new_err(problem));
+    }
     m.add("__version__", env!("CARGO_PKG_VERSION"))?;
     register(m)?;
     Ok(())

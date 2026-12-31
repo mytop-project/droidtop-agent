@@ -60,6 +60,12 @@ jobs:
         if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y libwayland-dev libxkbcommon-dev libpulse-dev libpipewire-0.3-dev libclang-dev pkg-config libpam0g-dev libkrb5-dev
 
+      # libonii-windowcast, the shared library windowcast's identity and pairing are called in (mytop-project/tracker#1035),
+      # at the commit Cargo.toml pins: everything below links it. Release, because it is also what the programs ship with.
+      - name: Stage libonii-windowcast
+        shell: bash
+        run: scripts/stage-windowcast-lib.sh release
+
       - name: Format check
         if: runner.os == 'Linux'
         run: cargo fmt --all -- --check
@@ -82,17 +88,28 @@ jobs:
           RUN: ${{ github.run_number }}
         run: |
           set -eu
+          # The staged library's rpath is for the tests; the programs carry their own (crates/agent/build.rs).
+          unset RUSTFLAGS
           mkdir -p dist
           # dist/<program>-<system>[.exe]; on macOS the app is also a .app
-          # bundle (a tray app: no Dock icon), zipped.
+          # bundle (a tray app: no Dock icon), zipped. Beside them the shared library they link,
+          # libonii-windowcast (mytop-project/tracker#1035): onii_windowcast.dll on Windows, which the programs
+          # load from their own folder, libonii_windowcast-<system>.so or .dylib elsewhere (the Linux packages and
+          # the .app carry it under its own name).
           place() {
-            local dir="$1" system="$2"
+            local dir="$1" system="$2" lib="$3"
             cp "$dir/droidtop-agent$EXT" "dist/droidtop-agent-$system$EXT"
             cp "$dir/droidtop-agent-app$EXT" "dist/droidtop-agent-app-$system$EXT"
+            case "${system%%-*}" in
+              windows) cp "$lib/onii_windowcast.dll" dist/onii_windowcast.dll ;;
+              linux) cp -L "$(ls "$lib"/libonii-windowcast.so.* | head -n1)" "dist/libonii_windowcast-$system.so" ;;
+              macos) cp -L "$lib/libonii_windowcast.dylib" "dist/libonii_windowcast-$system.dylib" ;;
+            esac
             if [ "${system%%-*}" = macos ]; then
               local app="bundle-$system/droidtop-agent.app"
-              mkdir -p "$app/Contents/MacOS"
+              mkdir -p "$app/Contents/MacOS" "$app/Contents/Frameworks"
               cp "$dir/droidtop-agent-app" "$dir/droidtop-agent" "$app/Contents/MacOS/"
+              cp -L "$lib/libonii_windowcast.dylib" "$app/Contents/Frameworks/"
               sed "s/@VERSION@/$RUN/" packaging/macos/Info.plist > "$app/Contents/Info.plist"
               (cd "bundle-$system" && ditto -c -k --keepParent droidtop-agent.app "../dist/droidtop-agent-$system.app.zip")
             fi
@@ -102,7 +119,9 @@ jobs:
             features+=(--features droidtop-agent/granted-windowcast)
           fi
           cargo build --release -p droidtop-agent -p droidtop-agent-app ${features[@]+"${features[@]}"}
-          place target/release "$SYSTEM"
+          lib="$ONII_WINDOWCAST_LIB_DIR"
+          if [ "$RUNNER_OS" = Windows ]; then lib="$(cygpath -u "$lib")"; fi
+          place target/release "$SYSTEM" "$lib"
           # Service mode's secure-screen helper (docs/DESIGN.md section 19): windowcast's
           # own program at the windowcast this workspace pins, shipped beside the agent.
           if [ "$SYSTEM" = windows-x86_64 ]; then
@@ -113,8 +132,10 @@ jobs:
           fi
           if [ -n "$ALSO" ]; then
             rustup target add "$ALSO"
-            cargo build --release -p droidtop-agent -p droidtop-agent-app --target "$ALSO"
-            place "target/$ALSO/release" "$ALSO_SYSTEM"
+            # The library for that target too, linked by that build and carried in its .app.
+            also_lib="$(scripts/stage-windowcast-lib.sh "$ALSO")"
+            ONII_WINDOWCAST_LIB_DIR="$also_lib" cargo build --release -p droidtop-agent -p droidtop-agent-app --target "$ALSO"
+            place "target/$ALSO/release" "$ALSO_SYSTEM" "$also_lib"
           fi
           ls -l dist
 
@@ -174,6 +195,18 @@ jobs:
           name: droidtop-agent-${{ matrix.system }}
           path: built
 
+      # windowcast's source at the commit Cargo.toml pins, for the library's own package description, header and
+      # licence (packaging/linux/build.sh --windowcast).
+      - name: Fetch windowcast's packaging of libonii-windowcast
+        run: |
+          set -eu
+          rev=$(sed -n 's/^onii-windowcast-rs = .*rev = "\([0-9a-f]\{40\}\)".*/\1/p' Cargo.toml)
+          test -n "$rev"
+          mkdir windowcast-src
+          git -C windowcast-src init -q
+          git -C windowcast-src fetch -q --depth 1 https://github.com/mytop-project/windowcast "$rev"
+          git -C windowcast-src -c advice.detachedHead=false checkout -q FETCH_HEAD
+
       - name: Check the scripts
         run: |
           set -eu
@@ -196,9 +229,16 @@ jobs:
           cp "built/droidtop-agent-$SYSTEM" bins/droidtop-agent
           cp "built/droidtop-agent-app-$SYSTEM" bins/droidtop-agent-app
           chmod +x bins/*
-          sh packaging/linux/build.sh --arch "$ARCH" --bins bins --out linux --release "$RUN"
-          # What each program needs from the system, in the log, and none missing.
-          for b in bins/*; do
+          # The shared library under its soname, as the programs ask for it.
+          soname=$(readelf -d "built/libonii_windowcast-$SYSTEM.so" | sed -n 's/.*Library soname: \[\(.*\)\]/\1/p')
+          test -n "$soname"
+          cp "built/libonii_windowcast-$SYSTEM.so" "bins/$soname"
+          sh packaging/linux/build.sh --arch "$ARCH" --bins bins --windowcast windowcast-src --out linux --release "$RUN"
+          # What each program needs from the system, in the log, and none missing; the library from the portable
+          # layout's lib folder (../lib/droidtop-agent beside bin), where the programs find it.
+          mkdir -p lib/droidtop-agent
+          cp "bins/$soname" lib/droidtop-agent/
+          for b in bins/droidtop-agent bins/droidtop-agent-app; do
             echo "$b:"
             ldd "$b"
             if ldd "$b" | grep -q 'not found'; then
@@ -219,6 +259,7 @@ jobs:
             set -eu
             apt-get update -qq
             apt-get install -y -qq /pkg/*.deb
+            test -n "$(ls /usr/lib/*-linux-gnu/libonii-windowcast.so.0.* 2>/dev/null)"
             for b in droidtop-agent droidtop-agent-app; do
               missing=$(ldd /usr/bin/$b | grep "not found" || true)
               if [ -n "$missing" ]; then echo "$b: $missing"; exit 1; fi
@@ -240,6 +281,7 @@ jobs:
             rpm -qpi /pkg/*.rpm
             rpm -qpl /pkg/*.rpm
             dnf install -y /pkg/*.rpm
+            test -n "$(ls /usr/lib64/libonii-windowcast.so.0.* 2>/dev/null)"
             for b in droidtop-agent droidtop-agent-app; do
               missing=$(ldd /usr/bin/$b | grep "not found" || true)
               if [ -n "$missing" ]; then echo "$b: $missing"; exit 1; fi
@@ -313,7 +355,7 @@ jobs:
           $setup = Start-Process -FilePath windows\droidtop-agent-setup-windows-x86_64.exe -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/TASKS=autostart' -Wait -PassThru
           if ($setup.ExitCode -ne 0) { throw "setup exited $($setup.ExitCode)" }
           $dir = Join-Path $env:LOCALAPPDATA 'Programs\droidtop-agent'
-          foreach ($f in 'droidtop-agent.exe','droidtop-agent-app.exe','windowcast-secure-helper.exe','unins000.exe') {
+          foreach ($f in 'droidtop-agent.exe','droidtop-agent-app.exe','onii_windowcast.dll','windowcast-secure-helper.exe','unins000.exe') {
             if (-not (Test-Path (Join-Path $dir $f))) { throw "missing $f" }
           }
           $lnk = Join-Path ([Environment]::GetFolderPath('Programs')) 'droidtop-agent.lnk'
@@ -327,6 +369,7 @@ jobs:
           # The uninstaller removes itself a moment after it exits.
           Start-Sleep -Seconds 5
           if (Test-Path (Join-Path $dir 'droidtop-agent.exe')) { throw 'the program was left behind' }
+          if (Test-Path (Join-Path $dir 'onii_windowcast.dll')) { throw 'the shared library was left behind' }
           if (Test-Path $lnk) { throw 'the Start menu entry was left behind' }
           if (Get-ItemProperty -Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' -Name 'droidtop-agent' -ErrorAction SilentlyContinue) { throw 'starting at sign-in was left on' }
           Write-Output 'installed, ran and uninstalled'
@@ -368,12 +411,29 @@ jobs:
         with:
           python-version: "3.12"
 
+      # The shared library the module links (mytop-project/tracker#1035): the wheel carries it beside the module.
+      - name: Stage libonii-windowcast
+        shell: bash
+        run: |
+          set -eu
+          lib="$(scripts/stage-windowcast-lib.sh release | tail -n1)"
+          if [ "$RUNNER_OS" = Windows ]; then lib="$(cygpath -u "$lib")"; fi
+          pkg=crates/python/python/droidtop_agent
+          case "$RUNNER_OS" in
+            Windows) cp "$lib/onii_windowcast.dll" "$pkg/" ;;
+            macOS) cp -L "$lib/libonii_windowcast.dylib" "$pkg/" ;;
+            *) cp -L "$(ls "$lib"/libonii-windowcast.so.* | head -n1)" "$pkg/" ;;
+          esac
+          ls -l "$pkg"
+
       - name: Build the wheel
         shell: bash
         env:
           RUN: ${{ github.run_number }}
         run: |
           set -eu
+          # The staged library's rpath is for tests; the module finds the wheel's copy beside it (crates/python/build.rs).
+          unset RUSTFLAGS
           python -m pip install --quiet "maturin>=1.7,<2"
           # manylinux_2_39: the glibc the Linux programs already need (docs/DESIGN.md section 13).
           compat=""
@@ -381,6 +441,8 @@ jobs:
           # shellcheck disable=SC2086
           maturin build --release -m crates/python/Cargo.toml --out wheels $compat
           ls -l wheels
+          # The wheel carries the shared library beside the module.
+          python -c "import sys, zipfile; names = zipfile.ZipFile(sys.argv[1]).namelist(); print(names); assert any('onii_windowcast' in n or 'onii-windowcast' in n for n in names), 'no libonii-windowcast in the wheel'" wheels/*.whl
 
       - name: Install it and call it
         shell: bash

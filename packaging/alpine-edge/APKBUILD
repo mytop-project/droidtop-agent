@@ -9,16 +9,26 @@ url="https://github.com/mytop-project/droidtop-agent"
 arch="aarch64 x86_64"
 license="GPL-3.0-only"
 depends="dbus"
-makedepends="cargo rust clang-dev pkgconf wayland-dev libxkbcommon-dev pulseaudio-dev pipewire-dev linux-pam-dev krb5-dev openssl-dev opus-dev cmake"
+makedepends="bash git cargo rust clang-dev pkgconf wayland-dev libxkbcommon-dev pulseaudio-dev pipewire-dev linux-pam-dev krb5-dev openssl-dev opus-dev cmake"
 options="!check net"
 source=""
+# The shared library the agent links (libonii-windowcast, mytop-project/tracker#1035), built from windowcast at the
+# commit Cargo.toml pins and packaged as windowcast's own Alpine package packages it.
+subpackages="libonii-windowcast:libonii"
 
 build() {
 	cd "$_srcroot"
+	ONII_WINDOWCAST_LIB_DIR=$(WINDOWCAST_SRC="$srcdir/windowcast-src" bash scripts/stage-windowcast-lib.sh release | tail -n1)
+	export ONII_WINDOWCAST_LIB_DIR
+	printf '%s\n' "$ONII_WINDOWCAST_LIB_DIR" > "$srcdir/onii-lib-dir"
 	CARGO_TARGET_DIR="$srcdir/target" cargo build --release -p droidtop-agent
 }
 
 package() {
+	_lib=$(cat "$srcdir/onii-lib-dir")
+	for _so in "$_lib"/libonii-windowcast.so.*; do
+		install -Dm755 "$_so" "$pkgdir/usr/lib/$(basename "$_so")"
+	done
 	install -Dm755 "$srcdir/target/release/droidtop-agent" "$pkgdir/usr/bin/droidtop-agent"
 	install -Dm644 "$_srcroot/packaging/linux/com.oniimediaworks.rainbow.Devices1.service" \
 		"$pkgdir/usr/share/dbus-1/services/com.oniimediaworks.rainbow.Devices1.service"
@@ -26,4 +36,10 @@ package() {
 		"$pkgdir/etc/xdg/autostart/onii-rainbow-agent.desktop"
 	install -Dm644 "$_srcroot/docs/dbus/com.oniimediaworks.rainbow.Devices1.xml" \
 		"$pkgdir/usr/share/dbus-1/interfaces/com.oniimediaworks.rainbow.Devices1.xml"
+}
+
+libonii() {
+	pkgdesc="Windowcast's identity, trusted devices and pairing as a shared library"
+	depends=""
+	amove usr/lib/libonii-windowcast.so.*
 }

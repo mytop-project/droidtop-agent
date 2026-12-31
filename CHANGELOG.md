@@ -6,6 +6,14 @@ release carries until its number is written in.
 
 ## Unreleased
 
+- Links the shared library libonii-windowcast instead of compiling windowcast's identity and pairing in
+  (mytop-project/tracker#1035, the owner's move to dynamic linking with one C interface): on mytop-sync 0.6.0, with
+  mytop-games 0.7, mytop-saves 0.6 and mytop-plugins 0.7, and windowcast 0.41.0 (protocol 18, still talking to
+  protocol 17 handhelds). The .deb and .rpm depend on `libonii-windowcast0.41`, released beside them; the portable
+  tarball and the single file carry it in `lib/droidtop-agent`, which install.sh installs; the Windows installer puts
+  `onii_windowcast.dll` beside the programs; the Python wheel and the Alpine apk carry it too. The agent, the app and
+  the Python module check the library's version at start and say which one they need when it is too old.
+
 - A game streams to a handheld from Linux too: the agent and the app embed windowcast's Linux host, which follows the
   desktop it finds (KDE Plasma through KWin, or a wlroots compositor such as sway). On windowcast 0.40.0 (protocol 17), so
   handhelds need a droidtop build on protocol 17 as well. Pythia's build leaves the Linux host out (the stream
