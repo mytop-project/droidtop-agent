@@ -124,10 +124,13 @@ jobs:
           place target/release "$SYSTEM" "$lib"
           # Service mode's secure-screen helper (docs/DESIGN.md section 19): windowcast's
           # own program at the windowcast this workspace pins, shipped beside the agent.
+          # From the windowcast checkout scripts/stage-windowcast-lib.sh made at that commit: `cargo install --git`
+          # refuses windowcast's repository since its abi/bindings became a workspace of their own.
           if [ "$SYSTEM" = windows-x86_64 ]; then
             rev=$(sed -n 's/^windowcast-secure-helper = .*rev = "\([0-9a-f]*\)".*/\1/p' Cargo.toml)
             test -n "$rev"
-            cargo install --locked --git https://github.com/mytop-project/windowcast --rev "$rev" windowcast-secure-helper --root helper
+            test "$(git -C target/windowcast-src rev-parse HEAD)" = "$rev"
+            cargo install --locked --path target/windowcast-src/windowcast-secure-helper --root helper
             cp helper/bin/windowcast-secure-helper.exe dist/windowcast-secure-helper-windows-x86_64.exe
           fi
           if [ -n "$ALSO" ]; then
@@ -253,8 +256,10 @@ jobs:
       - name: The .deb installs on a clean Ubuntu, ships its unit disabled, and removes cleanly
         run: |
           set -eu
-          dpkg-deb -I linux/*.deb
-          dpkg-deb -c linux/*.deb
+          for deb in linux/*.deb; do
+            dpkg-deb -I "$deb"
+            dpkg-deb -c "$deb"
+          done
           docker run --rm -v "$PWD/linux:/pkg:ro" ubuntu:24.04 sh -c '
             set -eu
             apt-get update -qq
