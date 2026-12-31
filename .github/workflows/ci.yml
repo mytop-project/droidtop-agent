@@ -1,17 +1,17 @@
 name: CI
 
-# Pushes outside develop build and test the agent and its window-and-tray app on Windows,
+# Approved branch pushes build and test the agent and its window-and-tray app on Windows,
 # Linux (x86_64 and aarch64) and macOS (arm64, and x86_64 built beside it), and builds
 # droidtop's library for both Android ABIs. On Linux the programs are also
 # packed four ways (packaging/linux): a tarball, one runnable file, a .deb and
 # an .rpm; on Windows they are also made into a per-user installer
-# (packaging/windows). A green push to main publishes a release: the computer programs,
+# (packaging/windows). A green push to stable, testing or unstable publishes its channel release: the computer programs,
 # the Linux packages with install.sh, uninstall.sh and SHA256SUMS, and the
 # Android library droidtop fetches by its pin (docs/DESIGN.md section 12).
 # Releases are permanent history.
 on:
   push:
-    branches-ignore: [develop]
+    branches: [develop, unstable, testing, stable]
   pull_request:
   workflow_dispatch:
 
@@ -457,13 +457,24 @@ jobs:
           name: droidtop-agent-python-${{ matrix.system }}
           path: wheels/
 
+  release-policy:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - run: python3 tools/test_release_channel.py
+
   release:
-    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
-    needs: [test, linux-packages, windows-installer, python]
+    if: github.event_name == 'push' && (github.ref == 'refs/heads/stable' || github.ref == 'refs/heads/testing' || github.ref == 'refs/heads/unstable')
+    needs: [test, linux-packages, windows-installer, python, release-policy]
     runs-on: ubuntu-24.04
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           path: dist
@@ -477,10 +488,7 @@ jobs:
           RUN: ${{ github.run_number }}
         run: |
           set -eu
-          tag="build-${RUN}"
           # Sums of everything offered, so install.sh and anyone else can check a download.
           (cd dist && sha256sum -- * > ../SHA256SUMS && mv ../SHA256SUMS .)
           ls -l dist
-          gh release create "$tag" dist/* --repo "$REPO" --target "$SHA" \
-            --title "Build ${RUN}" \
-            --notes "Built from ${SHA}. See CHANGELOG.md."
+          python3 tools/release_channel.py "$RUN" dist/*
