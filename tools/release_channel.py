@@ -78,7 +78,13 @@ def publish(repo, sha, branch, tag, invoke=gh, assets=()):
     print(f"Verified {branch} release {tag} at {sha}")
 
 
+def require_github(server_url):
+    if server_url != "https://github.com":
+        raise ValueError("Publication is only permitted on GitHub")
+
+
 def main():
+    require_github(os.environ.get("GITHUB_SERVER_URL"))
     branch, tag = build_identity(os.environ["GITHUB_EVENT_NAME"], os.environ["GITHUB_REF"], sys.argv[1])
     if len(sys.argv) < 3:
         raise ValueError("Packaged release requires assets")

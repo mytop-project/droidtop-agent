@@ -4,7 +4,7 @@ import hashlib
 import json
 from pathlib import Path
 from unittest.mock import Mock
-from release_channel import release_identity, build_identity, publish
+from release_channel import release_identity, build_identity, publish, require_github
 
 SHA = "a" * 40
 REPO = "org/repo"
@@ -15,6 +15,12 @@ class ReleasePolicy(unittest.TestCase):
         for branch, expected in (("stable", "v1.2.3"), ("testing", "v1.2.3-testing"), ("unstable", "v1.2.3-unstable")):
             self.assertEqual(release_identity("push", f"refs/heads/{branch}", "1.2.3"), (branch, expected))
         self.assertEqual(release_identity("push", "refs/heads/testing", "1.2.3-pre.1+build"), ("testing", "v1.2.3-pre.1-testing+build"))
+
+    def test_publication_forge(self):
+        require_github("https://github.com")
+        for server in (None, "", "https://gitea.oniimediaworks.com"):
+            with self.assertRaises(ValueError):
+                require_github(server)
 
     def test_reject_other_events_and_refs(self):
         for event, ref in (("push", "refs/heads/develop"), ("push", "refs/tags/stable"), ("workflow_dispatch", "refs/heads/stable"), ("pull_request", "refs/heads/testing")):
