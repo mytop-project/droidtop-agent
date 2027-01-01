@@ -30,10 +30,6 @@ onii-sync-rs = { git = "https://github.com/mytop-project/mytop-sync", rev = "e0c
 sync-relay = { git = "https://github.com/mytop-project/mytop-sync", rev = "e0cef545f99bc55d839987e8c4304312b76de109" }
 # Android apps following the person between devices (mytop-sync docs/APPS.md, mytop-project/tracker#1012).
 sync-apps = { git = "https://github.com/mytop-project/mytop-sync", rev = "e0cef545f99bc55d839987e8c4304312b76de109" }
-# mytop-net's share client, for store and forward through a WebDAV share (docs/DESIGN.md section 10,
-# transport 3; mytop-project/tracker#800). WebDAV only: no SFTP (russh) in the agent until it uses it. Only the
-# service's optional `webdav` feature takes it, which the agent and the app turn on and Pythia's crates do not.
-net-remote = { git = "https://github.com/mytop-project/mytop-net", tag = "v0.2.6", default-features = false }
 # Coherent mytop-sync 0.6 source family: games 0.7, saves 0.6, plugins 0.7 on mytop-sync 0.6.2, so one sync-core is linked and
 # onii-sync-types matches their types (mytop-project/tracker#1035). Rev pins remain exact until release qualification.
 droidtop-agent-scan = { package = "games-scan", git = "https://github.com/mytop-project/mytop-games", rev = "2c2784985e8d1355484a943fc948b3cfcef6aaea" }

@@ -12,15 +12,14 @@ name = "droidtop_agent_service"
 path = "src/lib.rs"
 
 [features]
-# Store and forward through a WebDAV share (src/webdav.rs), over mytop-net's share client. Off by default, so
-# Pythia's build does not take mytop-net; the agent and the app turn it on.
-webdav = ["dep:net-remote"]
+# Kept so manifests that name it still resolve: WebDAV shares (src/webdav.rs) now open through libonii-sync and
+# libonii-net, which every build links, so nothing is compiled in for them and the feature changes nothing.
+webdav = []
 # windowcast's Linux streaming host (droidtop-agent-stream's `linux-host`). Off by default, so Pythia's build does
 # not take it; the agent and the app turn it on.
 linux-host = ["droidtop-agent-stream/linux-host"]
 
 [dependencies]
-net-remote = { workspace = true, optional = true }
 droidtop-agent-core.workspace = true
 droidtop-agent-contexts.workspace = true
 droidtop-agent-saves.workspace = true

@@ -22,7 +22,6 @@ pub mod share;
 pub mod sharing;
 mod stream_policy;
 pub mod syncthing;
-#[cfg(feature = "webdav")]
 pub mod webdav;
 
 pub use agent::{scan_options, Agent, SavePlan};

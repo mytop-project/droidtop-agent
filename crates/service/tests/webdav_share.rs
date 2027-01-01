@@ -1,8 +1,9 @@
 //! Store and forward through a WebDAV share (docs/DESIGN.md section 10, transport 3;
 //! mytop-project/tracker#800), against a WebDAV server in this process: a handheld leaves a letter, the
 //! agent opens it, removes it and answers in the handheld's inbox. The share only ever receives
-//! sealed letters, and the share's password is kept sealed on the computer.
-#![cfg(feature = "webdav")]
+//! sealed letters, and the share's password is kept sealed on the computer. Both sides reach the share
+//! through libonii-sync and libonii-net, as Pythia and OniiDroid do (mytop-project/tracker#1041), so
+//! this is also those libraries' network share path running in CI.
 
 use std::collections::BTreeMap;
 use std::fs;
@@ -12,15 +13,15 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::thread;
 
-use droidtop_agent_core::keys::DeviceKey;
+use droidtop_agent_core::keys::PeerId;
 use droidtop_agent_core::mailbox::{self, Envelope};
 use droidtop_agent_core::pairing::Kind;
 use droidtop_agent_core::proto::GameRef;
-use droidtop_agent_core::share::Share;
-use droidtop_agent_service::webdav::{self, RemoteShare};
+use droidtop_agent_service::webdav;
 use droidtop_agent_service::{share, Agent};
 use droidtop_agent_store::Dirs;
-use net_remote::{WebDav, WebDavConfig};
+use onii_sync_rs::share::{self as lib_share, Share};
+use serde_json::json;
 
 const USER: &str = "me";
 const PASSWORD: &str = "correct horse battery staple";
@@ -209,35 +210,56 @@ fn agent(name: &str) -> &'static Agent {
     agent
 }
 
-fn handheld_view(url: &str, password: &str) -> RemoteShare<WebDav> {
-    RemoteShare(WebDav::new(WebDavConfig::new(url).sign_in(USER, password).allow_plain_http(true)).unwrap())
+/// A handheld paired with `computer`: its own store in libonii-sync, with a device key of its own.
+fn paired_handheld(computer: &Agent) -> (onii_sync_rs::Store, PeerId) {
+    let root = std::env::temp_dir().join(format!("dta-webdav-handheld-{}-{}", std::process::id(), droidtop_agent_core::library::now_ms()));
+    let dirs = onii_sync_rs::Dirs { config: root.join("config"), data: root.join("data"), computer: root.join("computer") };
+    for d in [&dirs.config, &dirs.data, &dirs.computer] {
+        fs::create_dir_all(d).unwrap();
+    }
+    let store = onii_sync_rs::Store::open_in(&dirs).unwrap();
+    store.add_device(&computer.store.peer_id(), "Computer", Kind::Computer).unwrap();
+    let (id, _) = store.identity().unwrap();
+    (store, id)
+}
+
+fn handheld_view(url: &str, password: &str) -> Share {
+    Share::open(&json!({ "kind": "webdav", "url": url, "user": USER, "password": password, "allow_plain_http": true })).unwrap()
+}
+
+/// Whether a letter is waiting in `peer`'s inbox on the share.
+fn inbox_has_letters(dav: &Mutex<Dav>, peer: &PeerId) -> bool {
+    let inbox = format!("{}/", mailbox::inbox_path(peer));
+    dav.lock().unwrap().items.iter().any(|(path, item)| item.is_some() && path.starts_with(&inbox))
 }
 
 #[test]
 fn letters_go_both_ways_through_a_webdav_share_and_it_sees_only_ciphertext() {
     let (url, dav) = dav_server();
     let computer = agent("both-ways");
-    let handheld = DeviceKey::generate();
-    computer.store.add_device(handheld.peer_id(), "Handheld", Kind::Handheld).unwrap();
+    let (handheld, handheld_id) = paired_handheld(computer);
+    computer.store.add_device(handheld_id, "Handheld", Kind::Handheld).unwrap();
     webdav::set(computer, &url, Some(USER), Some(PASSWORD), true).unwrap();
 
     // The handheld leaves a save set for a game this computer has no save location for.
     let theirs = handheld_view(&url, PASSWORD);
     let game = GameRef { key: "steam:4242".into(), title: "Secret Plaintext Title".into() };
-    let letter = mailbox::pack(&Envelope::Saves { game: game.clone(), base: Vec::new(), files: Vec::new() }, &[]).unwrap();
-    let posted = mailbox::post_via(&theirs, &handheld, &computer.store.peer_id(), &letter).unwrap();
+    let letter = lib_share::pack(&Envelope::Saves { game: game.clone(), base: Vec::new(), files: Vec::new() }, &[]).unwrap();
+    let posted = theirs.post(&handheld, &computer.store.peer_id(), &letter).unwrap();
+    assert!(inbox_has_letters(&dav, &computer.store.peer_id()));
 
     // The agent's minute: it opens the letter from the WebDAV share, removes it, and answers.
     share::process(computer).unwrap();
-    assert!(theirs.files(&mailbox::inbox_path(&computer.store.peer_id())).unwrap().is_empty());
+    assert!(!inbox_has_letters(&dav, &computer.store.peer_id()));
     assert!(dav.lock().unwrap().requests.iter().any(|r| r.starts_with("DELETE") && r.ends_with(posted.rsplit('/').next().unwrap())));
 
-    let (letters, failed) = mailbox::collect_via(&theirs, &handheld, |p| *p == computer.store.peer_id()).unwrap();
-    assert!(failed.is_empty());
+    let (letters, failed) = theirs.collect(&handheld).unwrap();
+    assert!(failed.is_empty(), "{failed:?}");
+    assert!(letters.iter().all(|l| l.from == computer.store.peer_id()));
     // The refusal, beside any library letter the agent leaves the handheld at the same time.
     let refusals: Vec<_> = letters
         .iter()
-        .filter_map(|l| match mailbox::unpack(&l.payload).unwrap().0 {
+        .filter_map(|l| match lib_share::unpack(&l.payload).unwrap().0 {
             Envelope::SavesRefused { game, reason } => Some((game, reason)),
             _ => None,
         })

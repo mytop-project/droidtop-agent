@@ -1,7 +1,8 @@
 //! A WebDAV share for store and forward (docs/DESIGN.md section 10, transport 3; mytop-project/tracker#800):
-//! the next backend after a folder the person's own sync tool carries. The client is mytop-net's
-//! `net-remote` (PROPFIND, GET, PUT to a temporary name then MOVE, DELETE, MKCOL), not one of the
-//! agent's own, and the letters on it are the mailbox's, sealed as they are in a folder.
+//! the next backend after a folder the person's own sync tool carries. libonii-sync opens it through
+//! libonii-net, mytop-net's shared library (PROPFIND, GET, PUT to a temporary name then MOVE, DELETE,
+//! MKCOL), so no client is compiled into the agent, and the letters on it are the mailbox's, sealed as
+//! they are in a folder (mytop-project/tracker#1041).
 //!
 //! The share's address and user name are in `webdav.json` beside the agent's settings. The password
 //! is there only sealed to this computer's own key ([`seal_secret`]), so the file can be read, copied
@@ -9,13 +10,12 @@
 
 use std::io;
 use std::path::PathBuf;
-use std::time::Duration;
 
 use droidtop_agent_core::mailbox;
-use droidtop_agent_core::share::{check, is_partial, Share};
 use droidtop_agent_store::{read_json, write_json};
-use net_remote::{Remote, RemotePath, WebDav, WebDavConfig};
+use onii_sync_rs::share::Share;
 use serde::{Deserialize, Serialize};
+use serde_json::json;
 
 use crate::Agent;
 
@@ -75,17 +75,24 @@ pub fn clear(agent: &Agent) -> io::Result<()> {
     }
 }
 
-/// The share as a store-and-forward [`Share`].
-pub fn connect(agent: &Agent, share: &WebDavShare) -> io::Result<RemoteShare<WebDav>> {
-    let mut config = WebDavConfig::new(share.url.clone()).allow_plain_http(share.allow_plain_http).timeout(Duration::from_secs(30));
+/// The share as a store-and-forward [`Share`], opened in libonii-net. How long one request may take is
+/// libonii-net's to bound: 30 seconds, as before.
+pub fn connect(agent: &Agent, share: &WebDavShare) -> io::Result<Share> {
+    let mut config = json!({
+        "kind": "webdav",
+        "url": share.url,
+        "allow_plain_http": share.allow_plain_http,
+        "timeout_ms": 30_000,
+    });
     if let Some(user) = &share.user {
         let password = match &share.password_sealed {
             Some(sealed) => open_secret(agent, sealed)?,
             None => String::new(),
         };
-        config = config.sign_in(user.clone(), password);
+        config["user"] = json!(user);
+        config["password"] = json!(password);
     }
-    Ok(RemoteShare(WebDav::new(config)?))
+    Share::open(&config).map_err(io::Error::other)
 }
 
 /// Seals [`secret`] to this computer's own key with the mailbox's sealing, in hex.
@@ -113,39 +120,4 @@ fn write_private(path: &std::path::Path, share: &WebDavShare) -> io::Result<()> 
         std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600))?;
     }
     Ok(())
-}
-
-/// Any mytop-net share as a mytop-sync [`Share`]. mytop-sync has the same adapter as `share::RemoteShare`
-/// from v0.1.7 (its `net-remote` feature); it is here until mytop-saves, mytop-plugins and mytop-games take
-/// that mytop-sync too, since two lib-syncs in one build are two incompatible copies of its types.
-pub struct RemoteShare<R: Remote>(pub R);
-
-fn remote_path(path: &str) -> io::Result<RemotePath> {
-    RemotePath::new(check(path)?).map_err(io::Error::from)
-}
-
-impl<R: Remote + Send + Sync> Share for RemoteShare<R> {
-    fn files(&self, dir: &str) -> io::Result<Vec<String>> {
-        match self.0.list(&remote_path(dir)?) {
-            Ok(entries) => Ok(entries.into_iter().filter(|e| !e.is_dir && !is_partial(&e.name)).map(|e| e.name).collect()),
-            Err(net_remote::Error::NotFound(_)) => Ok(Vec::new()),
-            Err(e) => Err(e.into()),
-        }
-    }
-
-    fn read(&self, path: &str) -> io::Result<Vec<u8>> {
-        self.0.read(&remote_path(path)?).map_err(io::Error::from)
-    }
-
-    fn write(&self, path: &str, bytes: &[u8]) -> io::Result<()> {
-        self.0.write(&remote_path(path)?, bytes).map_err(io::Error::from)
-    }
-
-    fn remove(&self, path: &str) -> io::Result<()> {
-        self.0.remove(&remote_path(path)?).map_err(io::Error::from)
-    }
-
-    fn make_dirs(&self, dir: &str) -> io::Result<()> {
-        self.0.make_dirs(&remote_path(dir)?).map_err(io::Error::from)
-    }
 }

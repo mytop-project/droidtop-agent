@@ -17,6 +17,11 @@ release carries until its number is written in.
   app and the Alpine apk carry both. The agent, the app and the Python module check the library's version at start.
   The client side, pairing, apps, shares and the store still call mytop-sync directly; they move next.
 
+- Reaches paired devices, pairs and pushes apps through libonii-sync sessions, with one library store beside the
+  agent's own. Cloud shares, the folder and WebDAV, open through libonii-sync, and WebDAV through libonii-net: the
+  agent no longer compiles mytop-net's share client in, and the WebDAV test now runs both sides through the two
+  libraries.
+
 - Links the shared library libonii-windowcast instead of compiling windowcast's identity and pairing in
   (mytop-project/tracker#1035, the owner's move to dynamic linking with one C interface): on mytop-sync 0.6.0, with
   mytop-games 0.7, mytop-saves 0.6 and mytop-plugins 0.7, and windowcast 0.41.0 (protocol 18, still talking to

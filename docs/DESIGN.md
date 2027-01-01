@@ -819,29 +819,24 @@ share only ever sees ciphertext.
    - **The agent's WebDAV share** (mytop-project/tracker#800):
      `droidtop-agent share webdav <url> [--user <name>] [--allow-http]`, in
      place of the folder (setting one clears the other). The letters, their
-     names and their sealing are the folder's: both are a mytop-sync
-     `share::Share`, and the minute's pass (`crates/service/src/share.rs`)
-     runs over either.
-   - **One client, mytop-net's.** The WebDAV client is `net-remote`'s
-     (mytop-project/mytop-net, owner on #573: "Share client? That's be in mytop-net"),
-     with default features off, so WebDAV only: PROPFIND to list, GET, PUT to
-     a temporary name then MOVE onto the letter's name so a reader never
-     takes half of one, DELETE (after a PROPFIND that refuses a folder) and
-     MKCOL. The agent has no client of its own.
+     names and their sealing are the folder's: both are a libonii-sync
+     share (`onii_sync_rs::share::Share`), and the minute's pass
+     (`crates/service/src/share.rs`) runs over either.
+   - **One client, mytop-net's, in its shared library.** libonii-sync opens
+     the WebDAV share through libonii-net (mytop-project/mytop-net, owner on
+     #573: "Share client? That's be in mytop-net"; tracker #1041): PROPFIND to
+     list, GET, PUT to a temporary name then MOVE onto the letter's name so a
+     reader never takes half of one, DELETE (after a PROPFIND that refuses a
+     folder) and MKCOL. Nothing of it is compiled into the agent, so the old
+     `net-remote`-to-`Share` adapter is gone, and Pythia's crates reach WebDAV
+     shares too; the service's `webdav` feature is kept only so manifests
+     that name it still resolve.
    - **No conditional requests are needed for letters.** Every letter is
      written once under a name nobody else makes (sender, time, a random
      tag) and removed only by its recipient after opening it, so two writers
      never race for one name and a delete never takes a newer version.
      `If-Match`/`If-None-Match` would matter for a file both sides rewrite;
-     a later backend use that needs them adds them in net-remote.
-   - **Adapter here, for now.** mytop-sync v0.1.7 has the same
-     `net-remote`-to-`Share` adapter, but mytop-saves, mytop-plugins and mytop-games
-     pin mytop-sync v0.1.6, and two lib-syncs in one build are two copies of
-     its types. So the service carries the 30-line adapter
-     (`webdav::RemoteShare`) until those move, then uses mytop-sync's.
-   - **Rust 1.85 holds for Pythia.** mytop-net needs 1.89, so WebDAV is the
-     service's optional `webdav` feature: the agent and the app turn it on,
-     Pythia's crates (`python`, the service alone) do not.
+     a later backend use that needs them adds them in mytop-net.
    - **The password, sealed to the computer's own key** (owner, 2026-11-06):
      the agent has no keystore of its own, so `webdav.json` (the address and
      user name, owner-only permissions) holds the password only as a

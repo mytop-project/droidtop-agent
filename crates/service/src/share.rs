@@ -3,55 +3,55 @@
 //! folder their own sync tool (Drive, OneDrive, Dropbox, Nextcloud, a
 //! Syncthing folder they already run) carries to the handheld, and
 //! `droidtop-agent share webdav <url>` a WebDAV share both reach directly
-//! (crate::webdav, with the `webdav` feature). Once a minute the running
-//! agent opens what paired devices left for it and leaves them the library
-//! changes they have not had. Both kinds are a [`Share`], so the letters and
-//! their sealing are the same on either.
+//! (crate::webdav). Once a minute the running agent opens what paired devices
+//! left for it and leaves them the library changes they have not had. Both
+//! kinds are a libonii-sync [`Share`] (the network one opened through
+//! libonii-net), so the letters and their sealing are the same on either, and
+//! the same as Pythia's and OniiDroid's (mytop-project/tracker#1041).
 
 use droidtop_agent_core::sync::LockExt;
 #[cfg(test)]
 use std::fs;
 
 use droidtop_agent_core::keys::PeerId;
-use droidtop_agent_core::mailbox::{self, Envelope};
+use droidtop_agent_core::mailbox::Envelope;
 use droidtop_agent_core::manifest::{self, FileEntry};
 use droidtop_agent_core::proto::{GameRef, Offer};
 use droidtop_agent_core::saves;
 use droidtop_agent_core::savesync::keep_copy;
 use droidtop_agent_core::server::Host;
-use droidtop_agent_core::share::{Folder, Share};
+use onii_sync_rs::share::{self as lib_share, Share};
 use serde_json::json;
 use sha2::{Digest, Sha256};
 
 use crate::Agent;
 
 /// The share set on this computer: the WebDAV share when there is one, else the folder.
-pub fn open(agent: &Agent) -> Result<Option<Box<dyn Share>>, String> {
-    #[cfg(feature = "webdav")]
+pub fn open(agent: &Agent) -> Result<Option<Share>, String> {
     if let Some(dav) = crate::webdav::current(agent).map_err(|e| format!("the WebDAV share's settings: {e}"))? {
-        return Ok(Some(Box::new(crate::webdav::connect(agent, &dav).map_err(|e| e.to_string())?)));
+        return crate::webdav::connect(agent, &dav).map(Some).map_err(|e| e.to_string());
     }
     let Some(folder) = agent.store.settings.locked().share.clone() else { return Ok(None) };
     if !folder.is_dir() {
         return Err(format!("{} is not there", folder.display()));
     }
-    Ok(Some(Box::new(Folder::new(folder))))
+    Share::folder(&folder).map(Some).map_err(|e| e.to_string())
 }
 
 pub fn process(agent: &Agent) -> Result<(), String> {
     let Some(share) = open(agent)? else { return Ok(()) };
-    process_with(agent, share.as_ref())
+    process_with(agent, &share)
 }
 
 /// [`process`] on a share the caller opened.
-pub fn process_with(agent: &Agent, share: &dyn Share) -> Result<(), String> {
-    let (letters, failed) = mailbox::collect_via(share, &agent.store.key, |p| agent.store.is_trusted(p)).map_err(|e| e.to_string())?;
+pub fn process_with(agent: &Agent, share: &Share) -> Result<(), String> {
+    let (letters, failed) = share.collect(&agent.lib).map_err(|e| e.to_string())?;
     for (path, why) in failed {
         agent.events.warn("share", format!("Left {path} in the share: {why}"), json!({ "path": path }));
     }
     for letter in letters {
-        match mailbox::unpack(&letter.payload) {
-            Ok((envelope, contents)) => handle(agent, share, &letter.from, envelope, contents),
+        match lib_share::unpack(&letter.payload) {
+            Ok((envelope, contents)) => handle(agent, share, &letter.from, envelope, &contents),
             Err(e) => agent.events.warn(
                 "share",
                 format!("A message from {} could not be read: {e}", agent.store.device_name(&letter.from)),
@@ -65,7 +65,7 @@ pub fn process_with(agent: &Agent, share: &dyn Share) -> Result<(), String> {
     send_library(agent, share)
 }
 
-fn handle(agent: &Agent, share: &dyn Share, from: &PeerId, envelope: Envelope, contents: &[u8]) {
+fn handle(agent: &Agent, share: &Share, from: &PeerId, envelope: Envelope, contents: &[u8]) {
     match envelope {
         Envelope::Library { changes } => {
             let changed = agent.store.edit_library(|lib| {
@@ -97,8 +97,8 @@ fn handle(agent: &Agent, share: &dyn Share, from: &PeerId, envelope: Envelope, c
                 Err(reason) => {
                     agent.events.warn("saves", format!("Saves of {} from {sender} not taken: {reason}", game.title), detail);
                     let reply = Envelope::SavesRefused { game, reason };
-                    if let Ok(payload) = mailbox::pack(&reply, &[]) {
-                        let _ = mailbox::post_via(share, &agent.store.key, from, &payload);
+                    if let Ok(payload) = lib_share::pack(&reply, &[]) {
+                        let _ = share.post(&agent.lib, from, &payload);
                     }
                 }
             }
@@ -187,7 +187,7 @@ fn current_offer(agent: &Agent, peer: &PeerId) -> Offer {
 }
 
 /// Leaves each currently offered paired device its permitted library changes.
-fn send_library(agent: &Agent, share: &dyn Share) -> Result<(), String> {
+fn send_library(agent: &Agent, share: &Share) -> Result<(), String> {
     let devices: Vec<String> = agent.store.devices_now().iter().map(|d| d.id.clone()).collect();
     for id in devices {
         let Ok(peer) = PeerId::from_hex(&id) else { continue };
@@ -204,8 +204,8 @@ fn send_library(agent: &Agent, share: &dyn Share) -> Result<(), String> {
         if changes.is_empty() || !current_offer(agent, &peer).library {
             continue;
         }
-        let payload = mailbox::pack(&Envelope::Library { changes }, &[]).map_err(|e| e.to_string())?;
-        mailbox::post_via(share, &agent.store.key, &peer, &payload).map_err(|e| e.to_string())?;
+        let payload = lib_share::pack(&Envelope::Library { changes }, &[]).map_err(|e| e.to_string())?;
+        share.post(&agent.lib, &peer, &payload).map_err(|e| e.to_string())?;
         agent.store.edit_library(|lib| {
             lib.cursors.entry(id).or_default().pushed = seq;
             ((), true)
@@ -219,16 +219,21 @@ mod tests {
     use super::*;
     use droidtop_agent_core::keys::DeviceKey;
     use droidtop_agent_core::library::{Change, Install, ScannedGame};
+    use droidtop_agent_core::mailbox;
     use droidtop_agent_core::pairing::Kind;
+    use droidtop_agent_core::share::{Folder, Share as _};
     use droidtop_agent_saves::UserSaves;
     use droidtop_agent_scan::Scan;
     use droidtop_agent_store::Dirs;
     use std::path::PathBuf;
     use std::time::Instant;
 
+    /// The agent's view of the share is libonii-sync's; the paired device's is mytop-sync's own, so the
+    /// letters each leaves must open on the other.
     struct Fixture {
         root: PathBuf,
         agent: Agent,
+        lib_share: Share,
         share: Folder,
     }
 
@@ -249,8 +254,10 @@ mod tests {
             }
             let agent = Agent::open_in(dirs).unwrap();
             *agent.scan.locked() = Some((Instant::now(), Scan::default()));
+            fs::create_dir_all(root.join("share")).unwrap();
+            let lib_share = Share::folder(&root.join("share")).unwrap();
             let share = Folder::new(root.join("share"));
-            Self { root, agent, share }
+            Self { root, agent, lib_share, share }
         }
 
         fn letters(&self, peer: &DeviceKey) -> Vec<Envelope> {
@@ -286,7 +293,7 @@ mod tests {
         let envelope = Envelope::Saves { game: game.clone(), base: vec![entry(base)], files: vec![entry(incoming)] };
         let payload = mailbox::pack(&envelope, &[incoming.to_vec()]).unwrap();
         mailbox::post_via(&f.share, peer, &f.agent.store.peer_id(), &payload).unwrap();
-        process_with(&f.agent, &f.share).unwrap();
+        process_with(&f.agent, &f.lib_share).unwrap();
     }
 
     #[test]
@@ -387,12 +394,12 @@ mod tests {
             lib.update_device(&other.peer_id(), "Another device", vec![game("steam:9000002")]);
             ((), true)
         });
-        process_with(&f.agent, &f.share).unwrap();
+        process_with(&f.agent, &f.lib_share).unwrap();
         assert!(f.letters(&peer).is_empty());
 
         f.agent.store.set_offer(&peer.peer_id().to_hex(), Some(true), None);
         f.agent.store.save_settings().unwrap();
-        process_with(&f.agent, &f.share).unwrap();
+        process_with(&f.agent, &f.lib_share).unwrap();
         let letters = f.letters(&peer);
         let [Envelope::Library { changes }] = letters.as_slice() else { panic!("expected one library letter") };
         assert!(
@@ -405,7 +412,7 @@ mod tests {
             lib.update_device(&f.agent.store.peer_id(), "Host", vec![game("steam:9000003")]);
             ((), true)
         });
-        process_with(&f.agent, &f.share).unwrap();
+        process_with(&f.agent, &f.lib_share).unwrap();
         assert!(f.letters(&peer).is_empty());
     }
 }
