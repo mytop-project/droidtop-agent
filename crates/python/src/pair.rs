@@ -1,9 +1,12 @@
-//! `droidtop_agent.pair`: pairing a handheld from this computer
-//! (droidtop-agent-pair), the way `droidtop-agent`'s window does.
+//! `droidtop_agent.pair`: pairing a handheld from this computer, the way `droidtop-agent`'s window does. The
+//! pairing runs in libonii-sync (mytop-project/tracker#1041).
 
 use droidtop_agent_core::sync::LockExt;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread;
+
+use onii_sync_rs::{compare, pair as lib_pair, Cancel};
 
 use pyo3::prelude::*;
 use serde_json::json;
@@ -31,7 +34,7 @@ pub fn fill(m: &Bound<'_, PyModule>) -> PyResult<()> {
 
 /// This computer showing a pairing code: the outcome once there is one.
 struct Showing {
-    cancel: Arc<droidtop_agent_core::accept::Cancel>,
+    cancel: Cancel,
     outcome: Arc<Mutex<Option<Result<String, String>>>>,
 }
 
@@ -44,7 +47,7 @@ static SHOWING: Mutex<Option<Showing>> = Mutex::new(None);
 fn pair(py: Python<'_>, code: String) -> PyResult<PyObject> {
     run(py, move || {
         let a = agent()?;
-        Ok(json!(droidtop_agent_pair::pair(&a.store, &code)?))
+        Ok(json!(lib_pair::pair(&a.lib, &code).map_err(|e| e.message)?))
     })
 }
 
@@ -58,22 +61,22 @@ fn show(py: Python<'_>) -> PyResult<PyObject> {
     run(py, || {
         let a = agent()?;
         if let Some(s) = &*SHOWING.locked() {
-            s.cancel.cancel();
+            let _ = s.cancel.cancel();
         }
-        let showing = droidtop_agent_pair::listen()?;
+        let showing = lib_pair::show(&a.lib).map_err(|e| e.message)?;
         let reply = json!({
             "code": showing.code,
             "port": showing.port,
             "places": showing.places.iter().map(|p| json!({ "label": p.label, "address": p.address })).collect::<Vec<_>>(),
-            "invite": showing.invite(&a.store),
-            "seconds": showing.until.saturating_duration_since(std::time::Instant::now()).as_secs(),
+            "invite": showing.invite,
+            "seconds": showing.for_ms / 1000,
         });
-        let cancel = Arc::new(droidtop_agent_core::accept::Cancel::new());
+        let cancel = Cancel::new().map_err(|e| e.message)?;
         let outcome = Arc::new(Mutex::new(None));
         {
             let (cancel, outcome) = (cancel.clone(), outcome.clone());
             thread::spawn(move || {
-                let result = droidtop_agent_pair::wait(&a.store, showing, &cancel);
+                let result = lib_pair::wait(&a.lib, showing, Some(&cancel)).map_err(|e| e.message);
                 *outcome.locked() = Some(result);
             });
         }
@@ -104,7 +107,7 @@ fn status(py: Python<'_>) -> PyResult<PyObject> {
 fn cancel(py: Python<'_>) -> PyResult<PyObject> {
     run(py, || {
         if let Some(s) = &*SHOWING.locked() {
-            s.cancel.cancel();
+            let _ = s.cancel.cancel();
         }
         Ok(json!(null))
     })
@@ -144,35 +147,52 @@ enum Phase {
 
 struct Compare {
     phase: Phase,
-    comparison: Option<droidtop_agent_pair::Comparison>,
+    comparison: Option<Arc<compare::Comparison>>,
     generation: Option<Generation>,
 }
 
+/// One offer or pick and the comparison it leads to: stopping it stops the wait for a device and a comparison already
+/// under way, even one moved into a waiting [`Confirmation`].
 #[derive(Clone)]
 struct Generation {
-    offering: Arc<droidtop_agent_core::accept::Cancel>,
-    comparison: Arc<droidtop_agent_pair::ComparisonCancel>,
+    cancelled: Arc<AtomicBool>,
+    /// Stops libonii-sync's wait for the device that picks this one, or the pick under way.
+    cancel: Option<Cancel>,
+    /// The comparison this generation reached, once it has one.
+    comparison: Arc<Mutex<Option<Arc<compare::Comparison>>>>,
 }
 
 impl Generation {
     fn new() -> Self {
-        Self {
-            offering: Arc::new(droidtop_agent_core::accept::Cancel::new()),
-            comparison: Arc::new(droidtop_agent_pair::ComparisonCancel::new()),
-        }
+        Self { cancelled: Arc::default(), cancel: Cancel::new().ok(), comparison: Arc::default() }
     }
 
     fn cancel(&self) {
-        self.offering.cancel();
-        self.comparison.cancel();
+        self.cancelled.store(true, Ordering::SeqCst);
+        if let Some(c) = &self.cancel {
+            let _ = c.cancel();
+        }
+        if let Some(c) = &*self.comparison.locked() {
+            let _ = c.cancel();
+        }
+    }
+
+    /// Keeps the comparison this generation reached, so stopping it reaches the comparison too.
+    fn reached(&self, comparison: compare::Comparison) -> Arc<compare::Comparison> {
+        let c = Arc::new(comparison);
+        *self.comparison.locked() = Some(c.clone());
+        if self.is_cancelled() {
+            let _ = c.cancel();
+        }
+        c
     }
 
     fn is_cancelled(&self) -> bool {
-        self.offering.is_cancelled() || self.comparison.is_cancelled()
+        self.cancelled.load(Ordering::SeqCst)
     }
 
     fn same(&self, other: &Self) -> bool {
-        Arc::ptr_eq(&self.offering, &other.offering)
+        Arc::ptr_eq(&self.cancelled, &other.cancelled)
     }
 }
 
@@ -232,13 +252,14 @@ fn offer(py: Python<'_>) -> PyResult<PyObject> {
     run(py, || {
         let a = agent()?;
         let generation = reset();
-        let offering = droidtop_agent_pair::offer(&a.store, crate::program())?;
-        let reply = json!({ "name": offering.offer.name, "port": offering.offer.port });
+        let offered = compare::offer(&a.lib, crate::program()).map_err(|e| e.message)?;
+        let reply = json!({ "name": offered.offer.name, "port": offered.offer.port });
         if !set_phase(&generation, Phase::Offering(std::time::Instant::now())) {
             return Err("Pairing stopped.".into());
         }
-        thread::spawn(move || match offering.accept_with_cancel(&a.store, &generation.offering, generation.comparison.clone()) {
+        thread::spawn(move || match compare::accept(&a.lib, offered, generation.cancel.as_ref()) {
             Ok(comparison) => {
+                let comparison = generation.reached(comparison);
                 let mut c = COMPARE.locked();
                 if is_current(&c, &generation) {
                     c.phase = Phase::Comparing { code: comparison.code.clone(), name: comparison.name.clone() };
@@ -246,7 +267,7 @@ fn offer(py: Python<'_>) -> PyResult<PyObject> {
                 }
             }
             Err(e) => {
-                set_phase(&generation, Phase::Failed(e));
+                set_phase(&generation, Phase::Failed(e.message));
             }
         });
         Ok(reply)
@@ -261,10 +282,10 @@ fn offer(py: Python<'_>) -> PyResult<PyObject> {
 fn find(py: Python<'_>, seconds: f64) -> PyResult<PyObject> {
     run(py, move || {
         let a = agent()?;
-        let found = droidtop_agent_pair::computers(&a.store, std::time::Duration::from_secs_f64(seconds.clamp(0.5, 15.0)))?;
+        let found = compare::computers(&a.lib, (seconds.clamp(0.5, 15.0) * 1000.0) as u64).map_err(|e| e.message)?;
         Ok(json!(found
             .into_iter()
-            .map(|(o, at)| json!({ "id": o.id, "name": o.name, "program": o.program, "address": at.to_string(), "port": o.port }))
+            .map(|(o, at)| json!({ "id": o.id, "name": o.name, "program": o.program, "address": at, "port": o.port }))
             .collect::<Vec<_>>()))
     })
 }
@@ -298,11 +319,11 @@ impl Pick {
                 return Err("Pairing stopped.".into());
             }
             let a = agent()?;
-            let comparison = match droidtop_agent_pair::pick_with_cancel(&a.store, &work.offer, work.at, generation.comparison.clone()) {
-                Ok(comparison) => comparison,
+            let comparison = match compare::pick(&a.lib, &work.offer, &work.at.to_string(), generation.cancel.as_ref()) {
+                Ok(comparison) => generation.reached(comparison),
                 Err(error) => {
-                    set_phase(&generation, Phase::Failed(error.clone()));
-                    return Err(error);
+                    set_phase(&generation, Phase::Failed(error.message.clone()));
+                    return Err(error.message);
                 }
             };
             let reply = json!({ "code": comparison.code, "name": comparison.name });
@@ -360,7 +381,7 @@ fn confirm(py: Python<'_>, same: bool) -> PyResult<PyObject> {
 /// An exact comparison captured before an asynchronous worker can be delayed behind a newer offer.
 #[pyclass]
 struct Confirmation {
-    comparison: Mutex<Option<droidtop_agent_pair::Comparison>>,
+    comparison: Mutex<Option<Arc<compare::Comparison>>>,
     generation: Generation,
 }
 
@@ -372,14 +393,14 @@ impl Confirmation {
         let generation = self.generation.clone();
         run(py, move || {
             let a = agent()?;
-            match comparison.finish(&a.store, same) {
+            match comparison.finish(&a.lib, same) {
                 Ok(name) => {
                     set_phase(&generation, Phase::Paired(name.clone()));
                     Ok(json!(name))
                 }
                 Err(e) => {
-                    set_phase(&generation, Phase::Failed(e.clone()));
-                    Err(e)
+                    set_phase(&generation, Phase::Failed(e.message.clone()));
+                    Err(e.message)
                 }
             }
         })
@@ -441,7 +462,7 @@ mod tests {
         let current = reset();
         assert!(set_phase(&current, Phase::Finishing));
         cancel_generation(&current);
-        assert!(current.comparison.is_cancelled());
+        assert!(current.is_cancelled());
         assert!(matches!(COMPARE.locked().phase, Phase::Idle));
         assert!(!set_phase(&current, Phase::Paired("late result".into())));
     }
