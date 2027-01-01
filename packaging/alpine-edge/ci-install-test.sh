@@ -3,8 +3,8 @@
 set -eu
 arch=$(apk --print-arch); dir=/w/out/$arch
 cp "$dir"/*.rsa.pub /etc/apk/keys/
-apk add --no-cache "$dir"/onii-rainbow-agent-[0-9]*.apk "$dir"/libonii-windowcast-[0-9]*.apk dbus >/dev/null
-ls /usr/lib/libonii-windowcast.so.*
+apk add --no-cache "$dir"/onii-rainbow-agent-[0-9]*.apk "$dir"/libonii-windowcast-[0-9]*.apk "$dir"/libonii-sync-[0-9]*.apk dbus >/dev/null
+ls /usr/lib/libonii-windowcast.so.* /usr/lib/libonii-sync.so.* /usr/lib/libonii-net.so.*
 apk info -L onii-rainbow-agent
 droidtop-agent --help | head -3
 # The service on a private session bus, started by D-Bus activation from the installed .service file.

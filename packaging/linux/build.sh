@@ -1,12 +1,15 @@
 #!/bin/sh
 # Makes the Linux packages for one architecture from its built programs:
 #
-#   packaging/linux/build.sh --arch x86_64 --bins DIR --windowcast WC --out DIR [--version V] [--release R]
+#   packaging/linux/build.sh --arch x86_64 --bins DIR --windowcast WC --sync SYNC --out DIR [--version V] [--release R]
 #
-# DIR holds droidtop-agent and droidtop-agent-app built for that architecture, and the shared library they link,
-# libonii-windowcast.so.<ABI> (mytop-project/tracker#1035, built by scripts/stage-windowcast-lib.sh). WC is
-# windowcast's source at the commit Cargo.toml pins: the library's package is made from its own description
-# (packaging/linux/nfpm-libonii-windowcast.yaml), header and licence, so it is the same package windowcast offers.
+# DIR holds droidtop-agent and droidtop-agent-app built for that architecture, and the shared libraries they link
+# under their sonames: libonii-windowcast.so.<ABI> (mytop-project/tracker#1035, built by
+# scripts/stage-windowcast-lib.sh), libonii-sync.so.<ABI> and libonii-net.so.<ABI>, which libonii-sync links (#1041,
+# built by scripts/stage-sync-lib.sh). WC is windowcast's source at the commit Cargo.toml pins: the library's package
+# is made from its own description (packaging/linux/nfpm-libonii-windowcast.yaml), header and licence, so it is the
+# same package windowcast offers. SYNC is mytop-sync's source at the commit Cargo.toml pins, for libonii-sync's
+# version; its own packaging/linux/build.sh makes the libonii-sync and libonii-net packages (CI runs it beside this).
 # In OUT it leaves, named for the architecture and the version:
 #   droidtop-agent-linux-<arch>.tar.zst      the portable tarball
 #   droidtop-agent-linux-<arch>.run          one runnable file (uruntime + squashfs)
@@ -37,6 +40,7 @@ die() {
 ARCH=""
 BINDIR=""
 WC=""
+SYNC=""
 OUT=""
 VERSION=""
 RELEASE=1
@@ -46,6 +50,7 @@ while [ $# -gt 0 ]; do
     --arch) ARCH=$2 ;;
     --bins) BINDIR=$2 ;;
     --windowcast) WC=$2 ;;
+    --sync) SYNC=$2 ;;
     --out) OUT=$2 ;;
     --version) VERSION=$2 ;;
     --release) RELEASE=$2 ;;
@@ -71,6 +76,20 @@ LIB=libonii-windowcast.so.$ABI
 readelf -d "$BINDIR/$LIB" | grep -qF "Library soname: [$LIB]" || die "$BINDIR/$LIB does not carry the soname $LIB"
 for b in $BINS; do
     readelf -d "$BINDIR/$b" | grep -qF "Shared library: [$LIB]" || die "$b does not link $LIB"
+done
+# libonii-sync (mytop-project/tracker#1041): its ABI and mytop-sync's version, and libonii-net, which it links.
+[ -f "$SYNC/packaging/linux/nfpm-libonii-sync.yaml" ] || die "--sync SYNC is mytop-sync's source (no packaging/linux/nfpm-libonii-sync.yaml in '$SYNC')"
+SYNC_VERSION=$(sed -n '/^\[workspace.package\]/,/^\[/{s/^version *= *"\(.*\)"/\1/p}' "$SYNC/Cargo.toml" | head -n1)
+[ -n "$SYNC_VERSION" ] || die "no version in $SYNC/Cargo.toml"
+case $SYNC_VERSION in 0.*) SYNC_ABI=0.$(echo "$SYNC_VERSION" | cut -d. -f2) ;; *) SYNC_ABI=${SYNC_VERSION%%.*} ;; esac
+SYNC_LIB=libonii-sync.so.$SYNC_ABI
+[ -f "$BINDIR/$SYNC_LIB" ] || die "$BINDIR/$SYNC_LIB is missing"
+readelf -d "$BINDIR/$SYNC_LIB" | grep -qF "Library soname: [$SYNC_LIB]" || die "$BINDIR/$SYNC_LIB does not carry the soname $SYNC_LIB"
+NET_LIB=$(readelf -d "$BINDIR/$SYNC_LIB" | sed -n 's/.*Shared library: \[\(libonii-net\.so\.[^]]*\)\].*/\1/p')
+[ -n "$NET_LIB" ] || die "$SYNC_LIB does not link libonii-net"
+[ -f "$BINDIR/$NET_LIB" ] || die "$BINDIR/$NET_LIB is missing"
+for b in $BINS; do
+    readelf -d "$BINDIR/$b" | grep -qF "Shared library: [$SYNC_LIB]" || die "$b does not link $SYNC_LIB"
 done
 if [ -z "$VERSION" ]; then
     VERSION=$(sed -n '/^\[workspace.package\]/,/^\[/{s/^version *= *"\(.*\)"/\1/p}' "$root/Cargo.toml" | head -n1)
@@ -108,6 +127,8 @@ mkdir -p "$S/bin" "$S/lib/$NAME" "$S/share/applications" "$S/share/icons/hicolor
 for b in $BINS; do install -m 755 "$BINDIR/$b" "$S/bin/$b"; done
 # Where the programs look for the library when no package installed it (their RUNPATH, crates/agent/build.rs).
 install -m 755 "$BINDIR/$LIB" "$S/lib/$NAME/$LIB"
+install -m 755 "$BINDIR/$SYNC_LIB" "$S/lib/$NAME/$SYNC_LIB"
+install -m 755 "$BINDIR/$NET_LIB" "$S/lib/$NAME/$NET_LIB"
 install -m 644 "$here/$DESKTOP_ID.desktop" "$S/share/applications/$DESKTOP_ID.desktop"
 install -m 644 "$here/$DESKTOP_ID.svg" "$S/share/icons/hicolor/scalable/apps/$DESKTOP_ID.svg"
 install -m 755 "$here/install.sh" "$here/uninstall.sh" "$S/"
@@ -144,9 +165,9 @@ mkdir -p "$P"
 sed 's|@BINDIR@|/usr/bin|' "$S/share/applications/$DESKTOP_ID.desktop" >"$P/$DESKTOP_ID.desktop"
 install -m 644 "$here/$NAME.service" "$P/$NAME.service"
 # nfpm does not expand its environment in file paths, so fill the config in.
-export NFPM_ARCH PKG_VERSION="$VERSION" PKG_RELEASE="$RELEASE" STAGE="$S" PKGFILES="$P" GLIBC_MIN ABI WC_VERSION
+export NFPM_ARCH PKG_VERSION="$VERSION" PKG_RELEASE="$RELEASE" STAGE="$S" PKGFILES="$P" GLIBC_MIN ABI WC_VERSION SYNC_ABI SYNC_VERSION
 cp "$here/nfpm.yaml" "$WORK/nfpm.yaml"
-for v in NFPM_ARCH PKG_VERSION PKG_RELEASE STAGE PKGFILES GLIBC_MIN ABI WC_VERSION; do
+for v in NFPM_ARCH PKG_VERSION PKG_RELEASE STAGE PKGFILES GLIBC_MIN ABI WC_VERSION SYNC_ABI SYNC_VERSION; do
     sed -i "s|\${$v}|$(printenv "$v")|g" "$WORK/nfpm.yaml"
 done
 # shellcheck disable=SC2016

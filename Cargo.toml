@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/service", "crates/stream", "crates/agent", "crates/app", "crates/python", "crates/relay", "crates/devices"]
+members = ["crates/service", "crates/stream", "crates/agent", "crates/app", "crates/python", "crates/relay-server", "crates/devices"]
 
 [workspace.package]
 version = "0.1.0"
@@ -15,19 +15,30 @@ rust-version = "1.91"
 # The shared libraries (mytop-project/tracker#867): each a repository of its own that belongs to no program,
 # pinned coherently. All sync consumers use the same qualified source family and revision so Store and identity
 # types cannot split. Crate names remain those imported by this workspace.
-droidtop-agent-core = { package = "sync-core", git = "https://github.com/mytop-project/mytop-sync", rev = "e6bb104f54f8e3b7d3ec60bded5a55793252b39b" }
-droidtop-agent-store = { package = "sync-store", git = "https://github.com/mytop-project/mytop-sync", rev = "e6bb104f54f8e3b7d3ec60bded5a55793252b39b" }
-droidtop-agent-pair = { package = "sync-pair", git = "https://github.com/mytop-project/mytop-sync", rev = "e6bb104f54f8e3b7d3ec60bded5a55793252b39b" }
+droidtop-agent-core = { package = "sync-core", git = "https://github.com/mytop-project/mytop-sync", rev = "e0cef545f99bc55d839987e8c4304312b76de109" }
+droidtop-agent-store = { package = "sync-store", git = "https://github.com/mytop-project/mytop-sync", rev = "e0cef545f99bc55d839987e8c4304312b76de109" }
+droidtop-agent-pair = { package = "sync-pair", git = "https://github.com/mytop-project/mytop-sync", rev = "e0cef545f99bc55d839987e8c4304312b76de109" }
+# mytop-sync as the shared library libonii-sync (mytop-project/tracker#1041; the owner, 2026-12-31: "I definitely wanna
+# do dynamic linking from now on", "One C interface"), called through its Rust wrapper. The wrapper and the data types
+# (onii-sync-types) are linked statically; the behaviour runs in the one installed library (the libonii-sync0.6
+# package, the DLL beside the program, the copy in the portable tarball's lib/droidtop-agent, or the wheel's own).
+# Building or testing anything here needs it staged first: scripts/stage-sync-lib.sh. The crates above stay pinned at
+# the same commit until the agent calls none of them (tracker#1035, the plan of 2027-01-01).
+onii-sync-rs = { git = "https://github.com/mytop-project/mytop-sync", rev = "e0cef545f99bc55d839987e8c4304312b76de109" }
+# The relay's protocol and server, for the droidtop-relay program (crates/relay-server). The agent's own relay client
+# runs inside libonii-sync's server.
+sync-relay = { git = "https://github.com/mytop-project/mytop-sync", rev = "e0cef545f99bc55d839987e8c4304312b76de109" }
 # Android apps following the person between devices (mytop-sync docs/APPS.md, mytop-project/tracker#1012).
-sync-apps = { git = "https://github.com/mytop-project/mytop-sync", rev = "e6bb104f54f8e3b7d3ec60bded5a55793252b39b" }
+sync-apps = { git = "https://github.com/mytop-project/mytop-sync", rev = "e0cef545f99bc55d839987e8c4304312b76de109" }
 # mytop-net's share client, for store and forward through a WebDAV share (docs/DESIGN.md section 10,
 # transport 3; mytop-project/tracker#800). WebDAV only: no SFTP (russh) in the agent until it uses it. Only the
 # service's optional `webdav` feature takes it, which the agent and the app turn on and Pythia's crates do not.
 net-remote = { git = "https://github.com/mytop-project/mytop-net", tag = "v0.2.6", default-features = false }
-# Coherent mytop-sync 0.6 source family: games 0.7, saves 0.6, plugins 0.7 (mytop-project/tracker#1035). Rev pins remain exact until release qualification.
-droidtop-agent-scan = { package = "games-scan", git = "https://github.com/mytop-project/mytop-games", rev = "16403e419e6784e719c3bf9f197e3e77a4dc2d69" }
-droidtop-agent-saves = { package = "saves-locate", git = "https://github.com/mytop-project/mytop-saves", rev = "a01a53d9f2f1ff18e323a122a4f1d091a9075632" }
-droidtop-agent-contexts = { package = "plugins-contexts", git = "https://github.com/mytop-project/mytop-plugins", rev = "38810952e13f74e62549cc4b0a9b33208d7cad3c" }
+# Coherent mytop-sync 0.6 source family: games 0.7, saves 0.6, plugins 0.7 on mytop-sync 0.6.2, so one sync-core is linked and
+# onii-sync-types matches their types (mytop-project/tracker#1035). Rev pins remain exact until release qualification.
+droidtop-agent-scan = { package = "games-scan", git = "https://github.com/mytop-project/mytop-games", rev = "2c2784985e8d1355484a943fc948b3cfcef6aaea" }
+droidtop-agent-saves = { package = "saves-locate", git = "https://github.com/mytop-project/mytop-saves", rev = "22340b446a3b781e5d0dd3cf54d927ccacfaba61" }
+droidtop-agent-contexts = { package = "plugins-contexts", git = "https://github.com/mytop-project/mytop-plugins", rev = "68a6c845eb3fad840ea1b8e8b7d7d6b7917ab5dc" }
 # windowcast's device identity and pairing (docs/DESIGN.md section 3), called in the shared library
 # libonii-windowcast through its Rust wrapper (mytop-project/tracker#1035; the owner, 2026-12-31: "I definitely
 # wanna do dynamic linking from now on", "One C interface"). The wrapper is linked statically; the library is the

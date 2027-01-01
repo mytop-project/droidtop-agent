@@ -1,36 +1,32 @@
-//! `droidtop-agent run`: listens for paired handhelds on the LAN, answers
-//! their discovery queries, rescans on a timer, and handles store-and-forward
-//! messages in the cloud share. Each connection gets its own thread; the
-//! handheld connects only around a game's launch and exit or when the person
-//! starts a sync, so this stays idle almost all the time.
+//! `droidtop-agent run`: serves paired handhelds through libonii-sync's own server (mytop-project/tracker#1041, B6;
+//! #1035): the LAN listener, discovery answers, direct WireGuard, rendezvous away from the LAN and the relay all run in
+//! the shared library, and every connection is answered by this agent's host ([`crate::host_answer`]). What stays
+//! here is what only the agent does: the streaming consent monitor, the library scan, the cloud share and Syncthing
+//! rounds, and serving a stream a tunnel carries with the embedded Windowcast host.
 
-use droidtop_agent_core::sync::LockExt;
-use std::net::{TcpListener, UdpSocket};
+use std::io::{BufRead, BufReader, Read, Write};
+use std::net::{Ipv4Addr, SocketAddr, TcpListener, TcpStream, UdpSocket};
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc;
 use std::sync::Arc;
 use std::thread;
 use std::time::Duration;
 
-use droidtop_agent_core::channel::Channel;
-use droidtop_agent_core::discovery;
-use droidtop_agent_core::keys::{short, PeerId};
-use droidtop_agent_core::server::{serve, serve_moved};
-use droidtop_agent_core::tunnel;
+use droidtop_agent_core::keys::PeerId;
+use droidtop_agent_core::sync::LockExt;
 use droidtop_agent_core::PORT;
-use serde_json::json;
+use onii_sync_rs::{Cancel, HostHandle, ServerOptions};
+use rand_core::{OsRng, RngCore};
+use serde::Deserialize;
+use serde_json::{json, Value};
 
 use crate::{periodic, Agent};
 
 pub fn run(agent: Arc<Agent>) -> std::io::Result<()> {
-    let listener = TcpListener::bind(("0.0.0.0", PORT))?;
-    agent.events.info(
-        "listening",
-        format!("{} ({}) is listening on port {PORT}.", agent.store.name(), short(&agent.store.peer_id())),
-        json!({ "name": agent.store.name(), "id": agent.store.peer_id().to_hex(), "port": PORT }),
-    );
-    // The flag the discovery answerer and the WireGuard loop poll; Agent::shutdown sets it.
-    let stop = agent.stop.flag();
-    agent.stop.listening_on(listener.local_addr()?);
+    let io = |e: onii_sync_rs::Error| std::io::Error::other(e.to_string());
+    let store = crate::library_store(&agent).map_err(io)?;
+    let host = HostHandle::new(crate::host_answer::AgentHost(agent.clone())).map_err(io)?;
+    let cancel = Cancel::new().map_err(io)?;
 
     // A bounded policy refresh sees changes written by a separate operator
     // process while media is active. If it cannot start or dies, do not let
@@ -54,24 +50,6 @@ pub fn run(agent: Arc<Agent>) -> std::io::Result<()> {
             monitor.stop.sleep(Duration::from_millis(500));
         }
     })?;
-
-    match UdpSocket::bind(("0.0.0.0", PORT)) {
-        Ok(sock) => {
-            let a = agent.clone();
-            let stop = stop.clone();
-            thread::spawn(move || {
-                let name = a.store.name();
-                if let Err(e) = discovery::answer_agent_queries(&sock, &a.store.key, &name, PORT, |p| a.store.is_trusted(p), &stop) {
-                    a.events.warn("discovery", format!("Discovery stopped: {e}"), json!({}));
-                }
-            });
-        }
-        Err(e) => agent.events.warn(
-            "discovery",
-            format!("Handhelds will not find this computer by broadcast ({e}); they can still use its address."),
-            json!({}),
-        ),
-    }
 
     periodic::spawn(
         "scan",
@@ -98,162 +76,211 @@ pub fn run(agent: Arc<Agent>) -> std::io::Result<()> {
     );
     periodic::spawn("syncthing", &agent, Duration::ZERO, |_| Duration::from_secs(30), crate::syncthing::tick);
 
-    // Direct WireGuard for a paired handheld away from the LAN: dual-stack
-    // where the system allows it, and IPv4 beside it where it does not
-    // (Windows binds [::] to IPv6 only).
-    let sockets: Vec<UdpSocket> =
-        ["[::]", "0.0.0.0"].iter().filter_map(|b| UdpSocket::bind(format!("{b}:{}", tunnel::WG_PORT)).ok()).collect();
-    // STUN and hole punching need the socket that speaks IPv4: the IPv4 one
-    // where there are two (Windows), else the dual-stack one.
-    let rendezvous_on = sockets.iter().rposition(|s| s.local_addr().is_ok());
-    if rendezvous_on.is_some() {
-        crate::rendezvous::run(agent.clone());
-    }
-    // A droidtop-run relay, when one is set, carries the same WireGuard to these sockets.
-    crate::relay::run(agent.clone());
-    for (i, udp) in sockets.into_iter().enumerate() {
-        let a = agent.clone();
-        let stop = stop.clone();
-        let mut hooks: Box<dyn tunnel::Hooks + Send> = if Some(i) == rendezvous_on {
-            Box::new(crate::rendezvous::WgHooks::new(agent.rendezvous.clone()))
-        } else {
-            Box::new(tunnel::NoHooks)
-        };
-        thread::spawn(move || {
-            let peers = || -> Vec<PeerId> {
-                a.store.devices_now().iter().filter_map(|d| PeerId::from_hex(&d.id).ok()).filter(|p| a.store.is_trusted(p)).collect()
-            };
-            let on_stream = |peer: PeerId, mut stream: tunnel::TunnelStream| {
-                let a = a.clone();
-                thread::spawn(move || {
-                    stream.set_read_timeout(Some(Duration::from_secs(120)));
-                    // The same tunnel carries a stream from away (mytop-project/tracker#113).
-                    let away = carried(&mut stream).map(|c| away_stream(&a, peer, c));
-                    match Channel::accept(stream, &a.store.key, |p| *p == peer && a.store.is_trusted(p)) {
-                        Ok(mut ch) => {
-                            a.store.seen(&peer, None);
-                            let served = serve(&mut ch, &*a);
-                            session_ended(&a, &peer, " through WireGuard", served);
-                            // The side link and datagrams end with the channel's
-                            // link: a stream that started keeps it until it ends.
-                            if let Some((started, streaming)) = away {
-                                if started.load(Ordering::SeqCst) {
-                                    let _ = streaming.join();
-                                }
-                            }
-                            drop(ch);
-                        }
-                        Err(e) => a.events.warn(
-                            "session",
-                            format!("Refused a WireGuard session from {}: {e}", short(&peer)),
-                            json!({ "peer": peer.to_hex() }),
-                        ),
-                    }
-                });
-            };
-            if let Err(e) = tunnel::serve(&a.store.key, udp, peers, on_stream, &stop, hooks.as_mut()) {
-                a.events.warn("wireguard", format!("WireGuard stopped: {e}"), json!({}));
-            }
-        });
-    }
+    // Streams from away (mytop-project/tracker#113): the library hands each one to this loopback port, with a token
+    // only it and this process know. Only where this computer can host a stream: elsewhere the tunnel's side link
+    // stays untaken, which closes it.
+    let carry = if droidtop_agent_stream::supported() {
+        let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0))?;
+        let port = listener.local_addr()?.port();
+        let mut secret = [0u8; 16];
+        OsRng.fill_bytes(&mut secret);
+        let token = droidtop_agent_core::hex::encode(&secret);
+        let (a, t) = (agent.clone(), token.clone());
+        thread::Builder::new().name("droidtop-carried".into()).spawn(move || take_carried(a, listener, t))?;
+        Some(json!({ "port": port, "token": token }))
+    } else {
+        None
+    };
 
-    for stream in listener.incoming() {
+    // The library's server stops when the agent does.
+    let (a, c) = (agent.clone(), cancel.clone());
+    thread::Builder::new().name("droidtop-stop".into()).spawn(move || {
+        while !a.stop.sleep(Duration::from_secs(3600)) {}
+        let _ = c.cancel();
+    })?;
+
+    let options = ServerOptions { port: Some(PORT), discovery: true, wireguard: true, relay: None, carry };
+    let events = agent.clone();
+    let mut on_event = move |name: &str, v: Value| server_event(&events, name, v);
+    onii_sync_rs::serve_forever(&store, &host, &cancel, &options, &mut on_event).map_err(io)
+}
+
+/// What the library's server said, as the agent's own events (the same kinds and words as when it served itself).
+fn server_event(agent: &Agent, name: &str, v: Value) {
+    let text = |v: &Value| v["message"].as_str().unwrap_or_default().to_owned();
+    match name {
+        "listening" => agent.events.info("listening", text(&v), v["details"].clone()),
+        "session_ended" => {
+            let detail = json!({ "peer": v["peer"], "device": v["device"], "error": v["error"] });
+            if v["error"].is_null() {
+                agent.events.info("session", text(&v), detail);
+            } else {
+                agent.events.warn("session", text(&v), detail);
+            }
+        }
+        "warning" => agent.events.warn(topic(v["topic"].as_str().unwrap_or_default()), text(&v), json!({})),
+        "relay" => agent.events.info("relay", text(&v), v["details"].clone()),
+        // The address the NAT gives the WireGuard socket, which the host states as an endpoint in its hello.
+        "rendezvous" => {
+            agent.rendezvous.locked().mapped = v["mapped"].as_str().and_then(|m| m.parse().ok());
+        }
+        // The agent reports the streams it serves itself ([`away_stream`]).
+        _ => {}
+    }
+}
+
+/// The agent's event kinds for the topics the library's warnings name.
+fn topic(topic: &str) -> &'static str {
+    match topic {
+        "discovery" => "discovery",
+        "wireguard" => "wireguard",
+        "rendezvous" => "rendezvous",
+        "relay" => "relay",
+        "session" => "session",
+        "stream" => "stream",
+        _ => "server",
+    }
+}
+
+/// The first line the library writes on a carried stream's connection (#1041, B6).
+#[derive(Deserialize)]
+struct Header {
+    token: String,
+    peer: String,
+    udp: u16,
+}
+
+/// Takes each stream the library hands over on `listener`: it must start with `token` and name a paired device.
+fn take_carried(agent: Arc<Agent>, listener: TcpListener, token: String) {
+    for conn in listener.incoming() {
         if agent.stop.is_stopped() {
             break;
         }
-        let Ok(stream) = stream else { continue };
-        let a = agent.clone();
+        let Ok(conn) = conn else { continue };
+        let (a, t) = (agent.clone(), token.clone());
         thread::spawn(move || {
-            let address = stream.peer_addr().ok().map(|p| p.ip().to_string());
-            // Without its timeouts a stalled peer would hold this thread for ever: refuse the connection.
-            if let Err(e) = stream
-                .set_read_timeout(Some(Duration::from_secs(120)))
-                .and_then(|()| stream.set_write_timeout(Some(Duration::from_secs(120))))
-            {
-                let address = address.unwrap_or_default();
-                a.events.warn(
-                    "session",
-                    format!("Refused a connection from {address}: its timeouts could not be set ({e})"),
-                    json!({ "address": address }),
-                );
-                return;
+            if let Err(e) = carried(&a, conn, &t) {
+                a.events.warn("stream", format!("A stream from away was refused: {e}"), json!({}));
             }
-            // While this computer moves to the identity it shares with
-            // windowcast, it answers to its previous one too and tells the
-            // handheld (droidtop_agent_store::migrate).
-            let keys: Vec<&droidtop_agent_core::keys::DeviceKey> = std::iter::once(&a.store.key).chain(a.store.previous.as_ref()).collect();
-            let (mut ch, which) = match Channel::accept_any(stream, &keys, |p| a.store.is_trusted(p)) {
-                Ok(accepted) => accepted,
-                Err(e) => {
-                    let address = address.unwrap_or_default();
-                    a.events.warn("session", format!("Refused a connection from {address}: {e}"), json!({ "address": address }));
-                    return;
-                }
-            };
-            let peer = ch.peer();
-            a.store.seen(&peer, address);
-            let served = if which == 0 {
-                a.store.on_current_key(&peer);
-                serve(&mut ch, &*a)
-            } else {
-                serve_moved(&mut ch, &*a, a.store.moved())
-            };
-            session_ended(&a, &peer, "", served);
         });
     }
+}
+
+/// Compares the whole of both, so the time taken says nothing about where they differ.
+fn same(a: &[u8], b: &[u8]) -> bool {
+    a.len() == b.len() && a.iter().zip(b).fold(0u8, |d, (x, y)| d | (x ^ y)) == 0
+}
+
+pub(crate) fn carried(agent: &Arc<Agent>, conn: TcpStream, token: &str) -> Result<(), String> {
+    conn.set_read_timeout(Some(Duration::from_secs(10))).map_err(|e| e.to_string())?;
+    let mut reader = BufReader::new(conn.try_clone().map_err(|e| e.to_string())?);
+    let mut line = String::new();
+    reader.by_ref().take(4096).read_line(&mut line).map_err(|e| e.to_string())?;
+    let header: Header = serde_json::from_str(line.trim()).map_err(|_| "it did not start with the library's header".to_string())?;
+    if !same(header.token.as_bytes(), token.as_bytes()) {
+        return Err("its token was wrong".into());
+    }
+    let peer = PeerId::from_hex(&header.peer).map_err(|_| "it named no device".to_string())?;
+    if !agent.store.is_trusted(&peer) {
+        return Err("it came from a device that is not paired".into());
+    }
+    conn.set_read_timeout(None).map_err(|e| e.to_string())?;
+    let c = bridge(reader, conn, header.udp, token).map_err(|e| e.to_string())?;
+    away_stream(agent, peer, c);
     Ok(())
 }
 
-/// A session with [`peer`] is over: said as a warning when it broke off.
-/// [`via`] names the transport when it was not the LAN.
-/// A tunnel session's side link and datagrams, which a stream from away
-/// comes through (mytop-project/tracker#113). Only where this computer can host a
-/// stream: elsewhere they are dropped, which closes the side link.
-fn carried(stream: &mut tunnel::TunnelStream) -> Option<droidtop_agent_stream::Carried> {
-    if !droidtop_agent_stream::supported() {
-        return None;
-    }
-    let side = stream.side()?;
-    let datagrams = stream.datagrams()?;
-    Some(droidtop_agent_stream::Carried {
-        side_out: side.outbound,
-        side_in: side.inbound,
-        datagrams_out: datagrams.outbound,
-        datagrams_in: datagrams.inbound,
-    })
-}
+/// The connection and the library's loopback UDP socket as the queues the embedded host serves a carried stream
+/// from ([`droidtop_agent_stream::Carried`]).
+fn bridge(
+    mut reader: BufReader<TcpStream>,
+    conn: TcpStream,
+    udp_port: u16,
+    token: &str,
+) -> std::io::Result<droidtop_agent_stream::Carried> {
+    let (side_out, side_out_rx) = mpsc::channel::<Vec<u8>>();
+    let (side_in_tx, side_in) = mpsc::channel::<Vec<u8>>();
+    let (datagrams_out, datagrams_out_rx) = mpsc::channel::<Vec<u8>>();
+    let (datagrams_in_tx, datagrams_in) = mpsc::channel::<Vec<u8>>();
+    let done = Arc::new(AtomicBool::new(false));
 
-/// Waits, on a thread of its own, for the handheld to start a stream on the
-/// tunnel's side link, then serves it with the embedded host. Whether one
-/// started, and the thread, which ends with the stream or with the tunnel.
-/// The host lets in only the viewer the handheld named when it asked to
-/// watch a game here, the same as on the LAN (docs/DESIGN.md section 22).
-fn away_stream(agent: &Arc<Agent>, peer: PeerId, carried: droidtop_agent_stream::Carried) -> (Arc<AtomicBool>, thread::JoinHandle<()>) {
-    let started = Arc::new(AtomicBool::new(false));
-    let (a, flag) = (agent.clone(), started.clone());
-    let streaming = thread::spawn(move || {
-        let Some(first) = carried.first_words() else { return };
-        flag.store(true, Ordering::SeqCst);
-        let device = a.store.device_name(&peer);
-        let detail = json!({ "peer": peer.to_hex(), "device": device });
-        a.events.info("stream", format!("{device} is watching from away, through WireGuard."), detail.clone());
-        let admission = a.stream_policy.lock().unwrap_or_else(|e| e.into_inner()).carried_viewer(&a, &peer);
-        let result = admission.and_then(|(generation, viewer)| {
-            a.streamer.serve_carried(generation, &viewer, carried, first, format!("{device} (WireGuard)"))
-        });
-        match result {
-            Ok(()) => a.events.info("stream", format!("{device} stopped watching from away."), detail),
-            Err(e) => a.events.warn("stream", format!("Streaming to {device} from away: {e}"), detail),
+    // The side link's bytes from the handheld; an empty chunk is its end.
+    let d = done.clone();
+    thread::spawn(move || {
+        let mut buf = vec![0u8; 16 * 1024];
+        loop {
+            match reader.read(&mut buf) {
+                Ok(0) | Err(_) => break,
+                Ok(n) => {
+                    if side_in_tx.send(buf[..n].to_vec()).is_err() {
+                        break;
+                    }
+                }
+            }
+        }
+        let _ = side_in_tx.send(Vec::new());
+        d.store(true, Ordering::SeqCst);
+    });
+    // The host's bytes to the handheld, until it drops its end.
+    let mut writer = conn;
+    thread::spawn(move || {
+        for chunk in side_out_rx {
+            if writer.write_all(&chunk).is_err() {
+                break;
+            }
+        }
+        let _ = writer.shutdown(std::net::Shutdown::Both);
+    });
+
+    // Datagrams: the library takes them only from the address whose first datagram was the token.
+    let udp = UdpSocket::bind((Ipv4Addr::LOCALHOST, 0))?;
+    let library = SocketAddr::from((Ipv4Addr::LOCALHOST, udp_port));
+    udp.send_to(token.as_bytes(), library)?;
+    udp.set_read_timeout(Some(Duration::from_millis(200)))?;
+    let sender = udp.try_clone()?;
+    thread::spawn(move || {
+        for datagram in datagrams_out_rx {
+            let _ = sender.send_to(&datagram, library);
         }
     });
-    (started, streaming)
+    thread::spawn(move || {
+        let mut buf = vec![0u8; 64 * 1024];
+        while !done.load(Ordering::SeqCst) {
+            let Ok((n, from)) = udp.recv_from(&mut buf) else { continue };
+            if from == library && datagrams_in_tx.send(buf[..n].to_vec()).is_err() {
+                break;
+            }
+        }
+    });
+    Ok(droidtop_agent_stream::Carried { side_out, side_in, datagrams_out, datagrams_in })
 }
 
-fn session_ended(agent: &Agent, peer: &PeerId, via: &str, served: droidtop_agent_core::Result<()>) {
-    let device = agent.store.device_name(peer);
-    let detail = |error: Option<String>| json!({ "peer": peer.to_hex(), "device": device, "error": error });
-    match served {
-        Ok(()) => agent.events.info("session", format!("Session with {device}{via} ended."), detail(None)),
-        Err(e) => agent.events.warn("session", format!("Session with {device}{via} ended: {e}"), detail(Some(e.to_string()))),
+/// Serves a stream the handheld started on a tunnel's side link with the embedded host, on this thread, once it has
+/// said its first words. The host lets in only the viewer the handheld named when it asked to watch a game here, the
+/// same as on the LAN (docs/DESIGN.md section 22).
+fn away_stream(agent: &Arc<Agent>, peer: PeerId, carried: droidtop_agent_stream::Carried) {
+    let Some(first) = carried.first_words() else { return };
+    let device = agent.store.device_name(&peer);
+    let detail = json!({ "peer": peer.to_hex(), "device": device });
+    agent.events.info("stream", format!("{device} is watching from away, through WireGuard."), detail.clone());
+    let admission = agent.stream_policy.lock().unwrap_or_else(|e| e.into_inner()).carried_viewer(agent, &peer);
+    let result = admission.and_then(|(generation, viewer)| {
+        agent.streamer.serve_carried(generation, &viewer, carried, first, format!("{device} (WireGuard)"))
+    });
+    match result {
+        Ok(()) => agent.events.info("stream", format!("{device} stopped watching from away."), detail),
+        Err(e) => agent.events.warn("stream", format!("Streaming to {device} from away: {e}"), detail),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn tokens_compare_whole() {
+        assert!(same(b"abc", b"abc"));
+        assert!(!same(b"abc", b"abd"));
+        assert!(!same(b"abc", b"abcd"));
     }
 }

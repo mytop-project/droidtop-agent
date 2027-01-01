@@ -18,9 +18,9 @@ mod tray;
 mod ui;
 
 fn main() {
-    // The shared library this program links must be new enough (mytop-project/tracker#1035, 7.4): say so in a
+    // The shared libraries this program links must be new enough (mytop-project/tracker#1035, 7.4): say so in a
     // window, since the app has no console on Windows.
-    if let Some(problem) = onii_windowcast_rs::library_problem("droidtop-agent") {
+    if let Some(problem) = droidtop_agent_service::library_problem("droidtop-agent") {
         eprintln!("{problem}");
         rfd::MessageDialog::new()
             .set_level(rfd::MessageLevel::Error)

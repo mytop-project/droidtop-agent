@@ -12,21 +12,29 @@ depends="dbus"
 makedepends="bash git cargo rust clang-dev pkgconf wayland-dev libxkbcommon-dev pulseaudio-dev pipewire-dev linux-pam-dev krb5-dev openssl-dev opus-dev cmake"
 options="!check net"
 source=""
-# The shared library the agent links (libonii-windowcast, mytop-project/tracker#1035), built from windowcast at the
-# commit Cargo.toml pins and packaged as windowcast's own Alpine package packages it.
-subpackages="libonii-windowcast:libonii"
+# The shared libraries the agent links: libonii-windowcast (mytop-project/tracker#1035), built from windowcast at the
+# commit Cargo.toml pins and packaged as windowcast's own Alpine package packages it, and libonii-sync with libonii-net,
+# which it links (#1041), built from mytop-sync at the commit Cargo.toml pins.
+subpackages="libonii-windowcast:libonii libonii-sync:libsync"
 
 build() {
 	cd "$_srcroot"
 	ONII_WINDOWCAST_LIB_DIR=$(WINDOWCAST_SRC="$srcdir/windowcast-src" bash scripts/stage-windowcast-lib.sh release | tail -n1)
 	export ONII_WINDOWCAST_LIB_DIR
 	printf '%s\n' "$ONII_WINDOWCAST_LIB_DIR" > "$srcdir/onii-lib-dir"
+	_staged=$(WINDOWCAST_SRC="$srcdir/windowcast-src" SYNC_SRC="$srcdir/sync-src" bash scripts/stage-sync-lib.sh release)
+	ONII_SYNC_LIB_DIR=$(printf '%s\n' "$_staged" | tail -n1)
+	export ONII_SYNC_LIB_DIR
+	printf '%s\n' "$ONII_SYNC_LIB_DIR" > "$srcdir/onii-sync-dir"
+	printf '%s\n' "$_staged" | sed -n 's/^net: //p' > "$srcdir/onii-net-dir"
+	LD_LIBRARY_PATH="$ONII_SYNC_LIB_DIR:$(cat "$srcdir/onii-net-dir"):$ONII_WINDOWCAST_LIB_DIR"
+	export LD_LIBRARY_PATH
 	CARGO_TARGET_DIR="$srcdir/target" cargo build --release -p droidtop-agent
 }
 
 package() {
 	_lib=$(cat "$srcdir/onii-lib-dir")
-	for _so in "$_lib"/libonii-windowcast.so.*; do
+	for _so in "$_lib"/libonii-windowcast.so.* "$(cat "$srcdir/onii-sync-dir")"/libonii-sync.so.* "$(cat "$srcdir/onii-net-dir")"/libonii-net.so.*; do
 		install -Dm755 "$_so" "$pkgdir/usr/lib/$(basename "$_so")"
 	done
 	install -Dm755 "$srcdir/target/release/droidtop-agent" "$pkgdir/usr/bin/droidtop-agent"
@@ -42,4 +50,10 @@ libonii() {
 	pkgdesc="Windowcast's identity, trusted devices and pairing as a shared library"
 	depends=""
 	amove usr/lib/libonii-windowcast.so.*
+}
+
+libsync() {
+	pkgdesc="Onii Rainbow sync library (pairing, sessions, library and saves) and the share library it links"
+	depends="libonii-windowcast"
+	amove usr/lib/libonii-sync.so.* usr/lib/libonii-net.so.*
 }

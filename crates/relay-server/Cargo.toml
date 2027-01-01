@@ -1,0 +1,17 @@
+[package]
+name = "droidtop-relay"
+description = "The relay for the server VM: forwards WireGuard ciphertext between two paired keys"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+# The relay's protocol and server are mytop-sync's sync-relay (mytop-project/tracker#1041, slice B); the agent's own
+# relay client runs inside libonii-sync's server. This crate is only the program that runs a relay.
+[[bin]]
+name = "droidtop-relay"
+path = "src/main.rs"
+
+[dependencies]
+sync-relay.workspace = true

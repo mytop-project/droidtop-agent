@@ -6,6 +6,17 @@ release carries until its number is written in.
 
 ## Unreleased
 
+- Serves paired handhelds through libonii-sync, mytop-sync's shared library (mytop-project/tracker#1041, #1035): the
+  LAN listener, discovery answers, direct WireGuard, rendezvous and the relay connection now run in the library's
+  server, which asks the agent's host each question as it did before. A stream a tunnel carries is handed to the
+  agent on a loopback port with a token only the two know, and served by the embedded Windowcast host with the same
+  consent checks. The agent's own copy of the relay crate is gone; the `droidtop-relay` program uses mytop-sync's
+  `sync-relay`. On mytop-sync 0.6.2, with mytop-games, mytop-saves and mytop-plugins moved to the same mytop-sync so
+  one copy of its types is linked. The .deb and .rpm depend on `libonii-sync0.6`, released beside them with
+  `libonii-net0.2`, which it links; the portable tarball, the single file, the Windows installer, the wheel, the macOS
+  app and the Alpine apk carry both. The agent, the app and the Python module check the library's version at start.
+  The client side, pairing, apps, shares and the store still call mytop-sync directly; they move next.
+
 - Links the shared library libonii-windowcast instead of compiling windowcast's identity and pairing in
   (mytop-project/tracker#1035, the owner's move to dynamic linking with one C interface): on mytop-sync 0.6.0, with
   mytop-games 0.7, mytop-saves 0.6 and mytop-plugins 0.7, and windowcast 0.41.0 (protocol 18, still talking to

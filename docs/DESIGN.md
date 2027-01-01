@@ -853,9 +853,10 @@ share only ever sees ciphertext.
      programs and the shell history see it.
 4. **A droidtop-run relay**, on the server VM (#364): a DERP-style
    relay that forwards ciphertext between two keys. Only as a fallback, and
-   never a community-run one. Built in mytop-project/tracker#800 as
-   `crates/relay` (`droidtop-agent-relay`: the server, its client and the
-   `droidtop-relay` program), with the computer's side in the service.
+   never a community-run one. Built in mytop-project/tracker#800; the server
+   and its client are now mytop-sync's `sync-relay` (tracker#1041), the
+   computer's side runs in libonii-sync's server, and this repository keeps
+   the `droidtop-relay` program (`crates/relay-server`).
    - **It carries the WireGuard tunnel's own packets** (owner, 2026-11-06,
      "WireGuard packets"), the way Tailscale's DERP does. They are sealed by
      WireGuard with the two devices' pairing keys before they leave either

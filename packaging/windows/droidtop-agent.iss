@@ -50,6 +50,9 @@ Source: "{#Dist}\droidtop-agent-windows-x86_64.exe"; DestDir: "{app}"; DestName:
 Source: "{#Dist}\droidtop-agent-app-windows-x86_64.exe"; DestDir: "{app}"; DestName: "droidtop-agent-app.exe"; Flags: ignoreversion
 ; The shared library both programs link (libonii-windowcast, mytop-project/tracker#1035), beside them.
 Source: "{#Dist}\onii_windowcast.dll"; DestDir: "{app}"; Flags: ignoreversion
+; libonii-sync, mytop-sync as a shared library, and libonii-net, which it links (mytop-project/tracker#1041).
+Source: "{#Dist}\onii_sync.dll"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#Dist}\onii_net.dll"; DestDir: "{app}"; Flags: ignoreversion
 ; Service mode looks for the helper beside the agent (crates/service/src/secure_screen.rs, HELPER).
 Source: "{#Dist}\windowcast-secure-helper-windows-x86_64.exe"; DestDir: "{app}"; DestName: "windowcast-secure-helper.exe"; Flags: ignoreversion
 

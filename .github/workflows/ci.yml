@@ -66,6 +66,12 @@ jobs:
         shell: bash
         run: scripts/stage-windowcast-lib.sh release
 
+      # libonii-sync, the shared library mytop-sync runs in (mytop-project/tracker#1041), with libonii-net, which it
+      # links: the agent serves through it, and the programs ship with these builds too.
+      - name: Stage libonii-sync
+        shell: bash
+        run: scripts/stage-sync-lib.sh release
+
       - name: Format check
         if: runner.os == 'Linux'
         run: cargo fmt --all -- --check
@@ -92,24 +98,37 @@ jobs:
           unset RUSTFLAGS
           mkdir -p dist
           # dist/<program>-<system>[.exe]; on macOS the app is also a .app
-          # bundle (a tray app: no Dock icon), zipped. Beside them the shared library they link,
-          # libonii-windowcast (mytop-project/tracker#1035): onii_windowcast.dll on Windows, which the programs
-          # load from their own folder, libonii_windowcast-<system>.so or .dylib elsewhere (the Linux packages and
-          # the .app carry it under its own name).
+          # bundle (a tray app: no Dock icon), zipped. Beside them the shared libraries they link,
+          # libonii-windowcast (mytop-project/tracker#1035), libonii-sync and libonii-net, which libonii-sync links
+          # (#1041): onii_*.dll on Windows, which the programs load from their own folder,
+          # libonii_<name>-<system>.so or .dylib elsewhere (the Linux packages and the .app carry them under their
+          # own names).
           place() {
-            local dir="$1" system="$2" lib="$3"
+            local dir="$1" system="$2" lib="$3" sync="$4" net="$5"
             cp "$dir/droidtop-agent$EXT" "dist/droidtop-agent-$system$EXT"
             cp "$dir/droidtop-agent-app$EXT" "dist/droidtop-agent-app-$system$EXT"
             case "${system%%-*}" in
-              windows) cp "$lib/onii_windowcast.dll" dist/onii_windowcast.dll ;;
-              linux) cp -L "$(ls "$lib"/libonii-windowcast.so.* | head -n1)" "dist/libonii_windowcast-$system.so" ;;
-              macos) cp -L "$lib/libonii_windowcast.dylib" "dist/libonii_windowcast-$system.dylib" ;;
+              windows)
+                cp "$lib/onii_windowcast.dll" dist/onii_windowcast.dll
+                cp "$sync/onii_sync.dll" dist/onii_sync.dll
+                cp "$net/onii_net.dll" dist/onii_net.dll
+                ;;
+              linux)
+                cp -L "$(ls "$lib"/libonii-windowcast.so.* | head -n1)" "dist/libonii_windowcast-$system.so"
+                cp -L "$(ls "$sync"/libonii-sync.so.* | head -n1)" "dist/libonii_sync-$system.so"
+                cp -L "$(ls "$net"/libonii-net.so.* | head -n1)" "dist/libonii_net-$system.so"
+                ;;
+              macos)
+                cp -L "$lib/libonii_windowcast.dylib" "dist/libonii_windowcast-$system.dylib"
+                cp -L "$sync/libonii_sync.dylib" "dist/libonii_sync-$system.dylib"
+                cp -L "$net/libonii_net.dylib" "dist/libonii_net-$system.dylib"
+                ;;
             esac
             if [ "${system%%-*}" = macos ]; then
               local app="bundle-$system/droidtop-agent.app"
               mkdir -p "$app/Contents/MacOS" "$app/Contents/Frameworks"
               cp "$dir/droidtop-agent-app" "$dir/droidtop-agent" "$app/Contents/MacOS/"
-              cp -L "$lib/libonii_windowcast.dylib" "$app/Contents/Frameworks/"
+              cp -L "$lib/libonii_windowcast.dylib" "$sync/libonii_sync.dylib" "$net/libonii_net.dylib" "$app/Contents/Frameworks/"
               sed "s/@VERSION@/$RUN/" packaging/macos/Info.plist > "$app/Contents/Info.plist"
               (cd "bundle-$system" && ditto -c -k --keepParent droidtop-agent.app "../dist/droidtop-agent-$system.app.zip")
             fi
@@ -119,9 +138,9 @@ jobs:
             features+=(--features droidtop-agent/granted-windowcast)
           fi
           cargo build --release -p droidtop-agent -p droidtop-agent-app ${features[@]+"${features[@]}"}
-          lib="$ONII_WINDOWCAST_LIB_DIR"
-          if [ "$RUNNER_OS" = Windows ]; then lib="$(cygpath -u "$lib")"; fi
-          place target/release "$SYSTEM" "$lib"
+          lib="$ONII_WINDOWCAST_LIB_DIR" sync="$ONII_SYNC_LIB_DIR" net="$ONII_NET_LIB_DIR"
+          if [ "$RUNNER_OS" = Windows ]; then lib="$(cygpath -u "$lib")" sync="$(cygpath -u "$sync")" net="$(cygpath -u "$net")"; fi
+          place target/release "$SYSTEM" "$lib" "$sync" "$net"
           # Service mode's secure-screen helper (docs/DESIGN.md section 19): windowcast's
           # own program at the windowcast this workspace pins, shipped beside the agent.
           # From the windowcast checkout scripts/stage-windowcast-lib.sh made at that commit: `cargo install --git`
@@ -135,10 +154,13 @@ jobs:
           fi
           if [ -n "$ALSO" ]; then
             rustup target add "$ALSO"
-            # The library for that target too, linked by that build and carried in its .app.
-            also_lib="$(scripts/stage-windowcast-lib.sh "$ALSO")"
-            ONII_WINDOWCAST_LIB_DIR="$also_lib" cargo build --release -p droidtop-agent -p droidtop-agent-app --target "$ALSO"
-            place "target/$ALSO/release" "$ALSO_SYSTEM" "$also_lib"
+            # The libraries for that target too, linked by that build and carried in its .app.
+            also_lib="$(scripts/stage-windowcast-lib.sh "$ALSO" | tail -n1)"
+            staged="$(scripts/stage-sync-lib.sh "$ALSO")"
+            also_sync="$(echo "$staged" | tail -n1)"
+            also_net="$(echo "$staged" | sed -n 's/^net: //p')"
+            ONII_WINDOWCAST_LIB_DIR="$also_lib" ONII_SYNC_LIB_DIR="$also_sync" cargo build --release -p droidtop-agent -p droidtop-agent-app --target "$ALSO"
+            place "target/$ALSO/release" "$ALSO_SYSTEM" "$also_lib" "$also_sync" "$also_net"
           fi
           ls -l dist
 
@@ -210,6 +232,24 @@ jobs:
           git -C windowcast-src fetch -q --depth 1 https://github.com/mytop-project/windowcast "$rev"
           git -C windowcast-src -c advice.detachedHead=false checkout -q FETCH_HEAD
 
+      # mytop-sync's source at the commit Cargo.toml pins, and mytop-net's at the commit mytop-sync pins: libonii-sync's
+      # and libonii-net's packages are made from their own descriptions (mytop-sync's packaging/linux/build.sh).
+      - name: Fetch mytop-sync's and mytop-net's packaging
+        run: |
+          set -eu
+          fetch() {
+            mkdir "$1"
+            git -C "$1" init -q
+            git -C "$1" fetch -q --depth 1 "https://github.com/mytop-project/$2" "$3"
+            git -C "$1" -c advice.detachedHead=false checkout -q FETCH_HEAD
+          }
+          rev=$(sed -n 's/^onii-sync-rs = .*rev = "\([0-9a-f]\{40\}\)".*/\1/p' Cargo.toml)
+          test -n "$rev"
+          fetch sync-src mytop-sync "$rev"
+          net_rev=$(sed -n 's/^onii-net-rs = .*rev = "\([0-9a-f]\{40\}\)".*/\1/p' sync-src/Cargo.toml)
+          test -n "$net_rev"
+          fetch net-src mytop-net "$net_rev"
+
       - name: Check the scripts
         run: |
           set -eu
@@ -232,15 +272,25 @@ jobs:
           cp "built/droidtop-agent-$SYSTEM" bins/droidtop-agent
           cp "built/droidtop-agent-app-$SYSTEM" bins/droidtop-agent-app
           chmod +x bins/*
-          # The shared library under its soname, as the programs ask for it.
-          soname=$(readelf -d "built/libonii_windowcast-$SYSTEM.so" | sed -n 's/.*Library soname: \[\(.*\)\]/\1/p')
-          test -n "$soname"
-          cp "built/libonii_windowcast-$SYSTEM.so" "bins/$soname"
-          sh packaging/linux/build.sh --arch "$ARCH" --bins bins --windowcast windowcast-src --out linux --release "$RUN"
-          # What each program needs from the system, in the log, and none missing; the library from the portable
-          # layout's lib folder (../lib/droidtop-agent beside bin), where the programs find it.
+          # The shared libraries under their sonames, as the programs (and libonii-sync) ask for them.
           mkdir -p lib/droidtop-agent
-          cp "bins/$soname" lib/droidtop-agent/
+          for name in windowcast sync net; do
+            soname=$(readelf -d "built/libonii_$name-$SYSTEM.so" | sed -n 's/.*Library soname: \[\(.*\)\]/\1/p')
+            test -n "$soname"
+            cp "built/libonii_$name-$SYSTEM.so" "bins/$soname"
+            # The portable layout's lib folder (../lib/droidtop-agent beside bin), where the programs find them.
+            cp "bins/$soname" lib/droidtop-agent/
+          done
+          sh packaging/linux/build.sh --arch "$ARCH" --bins bins --windowcast windowcast-src --sync sync-src --out linux --release "$RUN"
+          # libonii-sync's and libonii-net's packages, from mytop-sync's own packaging, as release 0: any release
+          # mytop-sync or mytop-net publishes of the same version replaces them. Its libonii-windowcast package is the
+          # one build.sh already made.
+          PKG_RELEASE=0 sh sync-src/packaging/linux/build.sh "$ARCH" "built/libonii_sync-$SYSTEM.so" windowcast-src \
+            "built/libonii_windowcast-$SYSTEM.so" libs net-src "built/libonii_net-$SYSTEM.so"
+          cp libs/libonii-sync* libs/libonii-net* linux/
+          ls -l linux
+          # What each program needs from the system, in the log, and none missing: the three libraries come from the
+          # portable layout's lib folder (the programs' RUNPATH, and libonii-sync's own for the two it links).
           for b in bins/droidtop-agent bins/droidtop-agent-app; do
             echo "$b:"
             ldd "$b"
@@ -265,6 +315,8 @@ jobs:
             apt-get update -qq
             apt-get install -y -qq /pkg/*.deb
             test -n "$(ls /usr/lib/*-linux-gnu/libonii-windowcast.so.0.* 2>/dev/null)"
+            test -n "$(ls /usr/lib/*-linux-gnu/libonii-sync.so.0.* 2>/dev/null)"
+            test -n "$(ls /usr/lib/*-linux-gnu/libonii-net.so.0.* 2>/dev/null)"
             for b in droidtop-agent droidtop-agent-app; do
               missing=$(ldd /usr/bin/$b | grep "not found" || true)
               if [ -n "$missing" ]; then echo "$b: $missing"; exit 1; fi
@@ -287,6 +339,8 @@ jobs:
             rpm -qpl /pkg/*.rpm
             dnf install -y /pkg/*.rpm
             test -n "$(ls /usr/lib64/libonii-windowcast.so.0.* 2>/dev/null)"
+            test -n "$(ls /usr/lib64/libonii-sync.so.0.* 2>/dev/null)"
+            test -n "$(ls /usr/lib64/libonii-net.so.0.* 2>/dev/null)"
             for b in droidtop-agent droidtop-agent-app; do
               missing=$(ldd /usr/bin/$b | grep "not found" || true)
               if [ -n "$missing" ]; then echo "$b: $missing"; exit 1; fi
@@ -360,7 +414,7 @@ jobs:
           $setup = Start-Process -FilePath windows\droidtop-agent-setup-windows-x86_64.exe -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/TASKS=autostart' -Wait -PassThru
           if ($setup.ExitCode -ne 0) { throw "setup exited $($setup.ExitCode)" }
           $dir = Join-Path $env:LOCALAPPDATA 'Programs\droidtop-agent'
-          foreach ($f in 'droidtop-agent.exe','droidtop-agent-app.exe','onii_windowcast.dll','windowcast-secure-helper.exe','unins000.exe') {
+          foreach ($f in 'droidtop-agent.exe','droidtop-agent-app.exe','onii_windowcast.dll','onii_sync.dll','onii_net.dll','windowcast-secure-helper.exe','unins000.exe') {
             if (-not (Test-Path (Join-Path $dir $f))) { throw "missing $f" }
           }
           $lnk = Join-Path ([Environment]::GetFolderPath('Programs')) 'droidtop-agent.lnk'
@@ -416,18 +470,26 @@ jobs:
         with:
           python-version: "3.12"
 
-      # The shared library the module links (mytop-project/tracker#1035): the wheel carries it beside the module.
-      - name: Stage libonii-windowcast
+      # The shared libraries the module links (mytop-project/tracker#1035, #1041): libonii-windowcast, libonii-sync
+      # and libonii-net, which libonii-sync links. The wheel carries them beside the module.
+      - name: Stage libonii-windowcast and libonii-sync
         shell: bash
         run: |
           set -eu
           lib="$(scripts/stage-windowcast-lib.sh release | tail -n1)"
-          if [ "$RUNNER_OS" = Windows ]; then lib="$(cygpath -u "$lib")"; fi
+          staged="$(scripts/stage-sync-lib.sh release)"
+          sync="$(echo "$staged" | tail -n1)"
+          net="$(echo "$staged" | sed -n 's/^net: //p')"
+          if [ "$RUNNER_OS" = Windows ]; then lib="$(cygpath -u "$lib")" sync="$(cygpath -u "$sync")" net="$(cygpath -u "$net")"; fi
           pkg=crates/python/python/droidtop_agent
           case "$RUNNER_OS" in
-            Windows) cp "$lib/onii_windowcast.dll" "$pkg/" ;;
-            macOS) cp -L "$lib/libonii_windowcast.dylib" "$pkg/" ;;
-            *) cp -L "$(ls "$lib"/libonii-windowcast.so.* | head -n1)" "$pkg/" ;;
+            Windows) cp "$lib/onii_windowcast.dll" "$sync/onii_sync.dll" "$net/onii_net.dll" "$pkg/" ;;
+            macOS) cp -L "$lib/libonii_windowcast.dylib" "$sync/libonii_sync.dylib" "$net/libonii_net.dylib" "$pkg/" ;;
+            *)
+              cp -L "$(ls "$lib"/libonii-windowcast.so.* | head -n1)" "$pkg/"
+              cp -L "$(ls "$sync"/libonii-sync.so.* | head -n1)" "$pkg/"
+              cp -L "$(ls "$net"/libonii-net.so.* | head -n1)" "$pkg/"
+              ;;
           esac
           ls -l "$pkg"
 
@@ -446,8 +508,8 @@ jobs:
           # shellcheck disable=SC2086
           maturin build --release -m crates/python/Cargo.toml --out wheels $compat
           ls -l wheels
-          # The wheel carries the shared library beside the module.
-          python -c "import sys, zipfile; names = zipfile.ZipFile(sys.argv[1]).namelist(); print(names); assert any('onii_windowcast' in n or 'onii-windowcast' in n for n in names), 'no libonii-windowcast in the wheel'" wheels/*.whl
+          # The wheel carries the shared libraries beside the module.
+          python -c "import sys, zipfile; names = [n.replace('-', '_') for n in zipfile.ZipFile(sys.argv[1]).namelist()]; print(names); missing = [l for l in ('onii_windowcast', 'onii_sync', 'onii_net') if not any(l in n for n in names)]; assert not missing, f'not in the wheel: {missing}'" wheels/*.whl
 
       - name: Install it and call it
         shell: bash

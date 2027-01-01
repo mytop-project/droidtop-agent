@@ -12,8 +12,8 @@ use std::sync::Arc;
 use droidtop_agent_service::Agent;
 
 fn main() {
-    // The shared library this program links must be new enough (mytop-project/tracker#1035, 7.4).
-    if let Some(problem) = onii_windowcast_rs::library_problem("droidtop-agent") {
+    // The shared libraries this program links must be new enough (mytop-project/tracker#1035, 7.4).
+    if let Some(problem) = droidtop_agent_service::library_problem("droidtop-agent") {
         eprintln!("{problem}");
         std::process::exit(1);
     }

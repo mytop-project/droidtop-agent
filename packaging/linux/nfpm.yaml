@@ -37,6 +37,8 @@ overrides:
       - libgcc-s1
       # The shared library the programs link (mytop-project/tracker#1035).
       - libonii-windowcast${ABI} (>= ${WC_VERSION})
+      # mytop-sync as a shared library (mytop-project/tracker#1041); it brings libonii-net itself.
+      - libonii-sync${SYNC_ABI} (>= ${SYNC_VERSION})
       - libstdc++6
       - libpulse0
       - libpipewire-0.3-0
@@ -52,6 +54,7 @@ overrides:
       - glibc >= ${GLIBC_MIN}
       - libgcc
       - libonii-windowcast${ABI} >= ${WC_VERSION}
+      - libonii-sync${SYNC_ABI} >= ${SYNC_VERSION}
       - libstdc++
       - pulseaudio-libs
       - pipewire-libs

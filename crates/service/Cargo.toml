@@ -29,8 +29,6 @@ droidtop-agent-store.workspace = true
 # Android apps following the person between devices: offers on disk, ATL (mytop-project/tracker#1012).
 sync-apps.workspace = true
 droidtop-agent-stream = { path = "../stream" }
-# The droidtop-run relay's client: the fallback for a paired device away (docs/DESIGN.md section 10).
-droidtop-agent-relay = { path = "../relay" }
 serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true
@@ -46,6 +44,10 @@ ureq.workspace = true
 # Service mode: windowcast's secure-screen helper (docs/DESIGN.md section 19).
 windowcast-secure-helper.workspace = true
 onii-windowcast-rs.workspace = true
+# mytop-sync in the shared library libonii-sync (mytop-project/tracker#1041): its server serves the paired devices.
+onii-sync-rs.workspace = true
+# The token a stream from away is handed over with.
+rand_core.workspace = true
 
 [target.'cfg(windows)'.dependencies]
 # Asking Windows for administrator approval (UAC) to change service mode.
