@@ -31,6 +31,9 @@ pub fn scan_options(settings: &Settings) -> droidtop_agent_scan::Options {
 pub struct Agent {
     /// The state on disk, shared with every other copy of the agent.
     pub store: Store,
+    /// The same store opened in libonii-sync, mytop-sync's shared library (mytop-project/tracker#1041): what its
+    /// server, sessions and pairing work on. The two keep current with the files as two copies of the agent do.
+    pub lib: onii_sync_rs::Store,
     /// Where games keep their saves here: the person's entries and the Ludusavi index.
     pub saves: Saves,
     console_profiles: Mutex<BTreeMap<String, crate::console_saves::Profile>>,
@@ -61,8 +64,15 @@ impl Agent {
 
     /// The agent over [`dirs`] (`open` is this over the system's places).
     pub fn open_in(dirs: Dirs) -> io::Result<Agent> {
+        let lib = onii_sync_rs::Store::open_in(&onii_sync_rs::Dirs {
+            config: dirs.config.clone(),
+            data: dirs.data.clone(),
+            computer: dirs.computer.clone(),
+        })
+        .map_err(|e| io::Error::other(e.to_string()))?;
         let store = Store::open_in(dirs)?;
         Ok(Agent {
+            lib,
             saves: Saves::open(store.dirs.saves(), store.dirs.data.clone())?,
             console_profiles: Mutex::new(BTreeMap::new()),
             scan: Mutex::new(None),

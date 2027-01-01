@@ -4,8 +4,8 @@
 //! for (`host.managed_save`, and any a newer library adds) answers [`Answer::Default`], so the library's default
 //! applies, as sync-core's did.
 
+use std::ops::Deref;
 use std::path::PathBuf;
-use std::sync::Arc;
 
 use droidtop_agent_core::apps::{AppOffer, Outcome};
 use droidtop_agent_core::context::{AdapterOffer, RecordChange, Records};
@@ -21,8 +21,9 @@ use serde_json::{json, Value};
 
 use crate::Agent;
 
-/// The agent, registered with the library as the host of its server.
-pub struct AgentHost(pub Arc<Agent>);
+/// The agent (an `Arc<Agent>`, or a `&'static Agent`), registered with the library as the host of its server or of
+/// one connection it serves.
+pub struct AgentHost<A>(pub A);
 
 /// A question's parameter, or why it could not be read.
 fn arg<T: DeserializeOwned>(p: &Value, key: &str) -> Result<T, String> {
@@ -46,7 +47,7 @@ fn done() -> Answer {
     Answer::Value(Value::Null)
 }
 
-impl onii_sync_rs::Host for AgentHost {
+impl<A: Deref<Target = Agent> + Send + Sync + 'static> onii_sync_rs::Host for AgentHost<A> {
     fn answer(&self, question: &str, p: Value) -> Answer {
         match answer(&self.0, question, &p) {
             Ok(answer) => answer,

@@ -222,7 +222,7 @@ pub fn send(agent: &Arc<Agent>, peer: &PeerId, package: &str, with_data: bool) -
 /// itself later.
 fn push(agent: &Arc<Agent>, peer: &PeerId, offer: &AppOffer) {
     let to = device_name(agent, peer);
-    let mut session = match agent.reach(peer) {
+    let session = match agent.reach(peer) {
         Ok(s) => s,
         Err(why) => {
             agent.events.info(
@@ -233,30 +233,30 @@ fn push(agent: &Arc<Agent>, peer: &PeerId, offer: &AppOffer) {
             return;
         }
     };
-    if !session.states(apps::FEATURE) {
+    if !session.info.states(apps::FEATURE) {
         agent.events.info("app_send", format!("{to} will fetch {} when it next connects.", offer.label), json!({ "id": offer.id }));
-        session.bye();
+        let _ = session.bye();
         return;
     }
     let result = (|| -> Result<OfferState, String> {
-        let mut state = apps::offer(&mut session.ch, offer).map_err(|e| e.to_string())?;
+        let mut state = session.app_offer(offer).map_err(|e| e.message)?;
         let deadline = Instant::now() + Duration::from_millis(OFFER_LIFETIME_MS as u64);
         while state == OfferState::Waiting && Instant::now() < deadline {
             if agent.apps.store.outgoing().iter().any(|k| k.offer.id == offer.id && k.state.is_final()) {
                 // Withdrawn here meanwhile.
-                let _ = apps::withdraw(&mut session.ch, &offer.id);
+                let _ = session.app_withdraw(&offer.id);
                 return Ok(OfferState::Declined);
             }
             thread::sleep(Duration::from_secs(2));
-            state = apps::state(&mut session.ch, &offer.id).map_err(|e| e.to_string())?;
+            state = session.app_state(&offer.id).map_err(|e| e.message)?;
         }
         if state != OfferState::Accepted {
             return Ok(state);
         }
         let folder = agent.apps.store.outgoing_source(peer, &offer.id).map(|(_, f)| f).ok_or("the offer's files are gone")?;
-        apps::push(&mut session.ch, offer, &folder, &mut |_d: u64, _t: u64| {}).map_err(|e| e.to_string())
+        session.app_push(offer, &folder, None, &mut |_d: u64, _t: u64| {}).map_err(|e| e.message)
     })();
-    session.bye();
+    let _ = session.bye();
     let state = result.unwrap_or_else(|message| OfferState::Failed { message });
     if state == OfferState::Waiting {
         // Still unanswered when the push stopped waiting: leave it for the device to fetch.

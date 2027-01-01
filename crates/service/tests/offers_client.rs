@@ -13,7 +13,7 @@ use droidtop_agent_core::keys::DeviceKey;
 use droidtop_agent_core::library::{Install, ScannedGame};
 use droidtop_agent_core::pairing::Kind;
 use droidtop_agent_core::proto::{GameRef, Launch, Request, Response, StreamAsk, Watch};
-use droidtop_agent_core::server::serve;
+use droidtop_agent_service::host_answer::AgentHost;
 use droidtop_agent_service::Agent;
 use droidtop_agent_store::Dirs;
 
@@ -41,18 +41,16 @@ fn agent(name: &str, games: &std::path::Path) -> &'static Agent {
     agent
 }
 
-/// Serves [`host`] on loopback, answering only the devices it trusts.
+/// Serves [`host`] on loopback, answering only the devices it trusts: each connection served by libonii-sync with the
+/// agent's host answering the library's questions (mytop-project/tracker#1041), as the running agent does.
 fn serve_on_loopback(host: &'static Agent) -> String {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let at = listener.local_addr().unwrap().to_string();
-    let seed = host.store.key.seed();
     thread::spawn(move || {
         for stream in listener.incoming().flatten() {
-            let key = DeviceKey::from_seed(&seed).unwrap();
             thread::spawn(move || {
-                if let Ok(mut ch) = Channel::accept(stream, &key, |p| host.store.is_trusted(p)) {
-                    let _ = serve(&mut ch, host);
-                }
+                let answers = onii_sync_rs::HostHandle::new(AgentHost(host)).unwrap();
+                let _ = onii_sync_rs::serve(&host.lib, &answers, stream);
             });
         }
     });

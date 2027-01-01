@@ -9,12 +9,11 @@ use std::fs;
 use std::net::SocketAddr;
 use std::path::PathBuf;
 
-use droidtop_agent_core::client::{self, ConnectError, RendezvousSettings, Session, Target};
-use droidtop_agent_core::gamecopy::{self, Copied};
+use droidtop_agent_core::client::RendezvousSettings;
 use droidtop_agent_core::keys::PeerId;
-use droidtop_agent_core::library::Library;
 use droidtop_agent_core::proto::{GameRef, Launch, Request, Response, NOT_OFFERED};
 use droidtop_agent_core::PORT;
+use onii_sync_rs::{Expect, Rendezvous, Session};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 
@@ -73,12 +72,18 @@ pub struct Accepted {
     pub keep_in_step: bool,
 }
 
-fn refusal(e: ConnectError) -> String {
-    match e {
-        ConnectError::Unreachable(m) => format!("It could not be reached: {m}."),
-        ConnectError::NotPaired => "It no longer knows this computer (it was unpaired there): pair the two again.".into(),
-        ConnectError::Failed(e) => e.to_string(),
+/// Why a session could not be had, in the words the person reads (libonii-sync's error kinds, #1041 S5).
+fn refusal(e: onii_sync_rs::Error) -> String {
+    match e.kind.as_str() {
+        "unreachable" => format!("It could not be reached: {}.", e.message.trim_end_matches('.')),
+        _ if e.not_paired() => "It no longer knows this computer (it was unpaired there): pair the two again.".into(),
+        _ => e.message,
     }
+}
+
+/// One request on a session and its answer, or the words to report.
+fn ask(s: &Session, request: &Request) -> Result<Response, String> {
+    s.request(request).map_err(|e| e.message)
 }
 
 impl Agent {
@@ -130,40 +135,38 @@ impl Agent {
             }
         }
         let settings = self.store.settings.locked().clone();
-        let rendezvous = settings.rendezvous.then(|| RendezvousSettings {
-            servers: settings.discovery_servers.clone(),
-            stun: settings.stun_servers.clone(),
-            state: self.store.dirs.data.join("rendezvous-client.json"),
-        });
-        let name = self.store.name();
-        let target =
-            Target { peer: *peer, name: &name, addresses: &addresses, disco: device.disco.as_deref(), rendezvous: rendezvous.as_ref() };
-        let session = client::connect(&self.store.key, &target).map_err(refusal)?;
-        if !session.address.is_empty() {
-            self.store.seen(peer, Some(session.address.clone()));
+        let rendezvous = match settings.rendezvous {
+            true => Rendezvous::With(RendezvousSettings {
+                servers: settings.discovery_servers.clone(),
+                stun: settings.stun_servers.clone(),
+                state: self.store.dirs.data.join("rendezvous-client.json"),
+            }),
+            false => Rendezvous::Off,
+        };
+        let session = Session::connect(&self.lib, peer, &addresses, device.disco.as_deref(), &rendezvous).map_err(refusal)?;
+        if !session.info.address.is_empty() {
+            let _ = self.lib.seen(peer, Some(&session.info.address));
         }
         Ok(session)
     }
 
     /// What [`peer`] offers this computer, and the games it offers.
     pub fn browse(&self, peer: &PeerId) -> Result<Browse, String> {
-        let mut s = self.reach(peer)?;
-        let offered = Offered { library: s.states("offers_library"), saves: s.states("offers_saves"), launch: s.states("launch") };
+        let s = self.reach(peer)?;
+        let offered =
+            Offered { library: s.info.states("offers_library"), saves: s.info.states("offers_saves"), launch: s.info.states("launch") };
         let mut games = Vec::new();
         if offered.library {
-            s.ch.send_json(&Request::LibraryPull { since: 0 }).map_err(|e| e.to_string())?;
-            let changes = match s.ch.recv_json::<Response>().map_err(|e| e.to_string())? {
+            let changes = match ask(&s, &Request::LibraryPull { since: 0 })? {
                 Response::LibraryChanges { changes, .. } => changes,
                 Response::Error { message, .. } => return Err(message),
                 other => return Err(format!("It answered {other:?}.")),
             };
-            let mut lib = Library::default();
-            for c in changes {
-                lib.apply(c);
-            }
+            let lib = onii_sync_rs::Library::open(None).map_err(|e| e.message)?;
+            lib.apply(&changes).map_err(|e| e.message)?;
             let theirs = peer.to_hex();
             let accepted = self.accepted();
-            for (key, g) in &lib.games {
+            for (key, g) in &lib.records().map_err(|e| e.message)?.games {
                 let Some(install) = g.installs.get(&theirs).map(|i| &i.install).filter(|i| i.installed) else { continue };
                 games.push(OfferedGame {
                     key: key.clone(),
@@ -177,8 +180,8 @@ impl Agent {
             }
             games.sort_by_key(|g| g.title.to_lowercase());
         }
-        let name = s.name.clone();
-        s.bye();
+        let name = s.info.name.clone();
+        let _ = s.bye();
         Ok(Browse { name, offered, games })
     }
 
@@ -229,25 +232,20 @@ impl Agent {
 
     /// Copies [`game`] from [`peer`] into this computer's first game folder,
     /// as a new folder named for it and its version, then rescans.
-    pub fn accept(&self, peer: &PeerId, game: &GameRef, progress: &mut dyn gamecopy::Progress) -> Result<Accepted, String> {
+    pub fn accept(&self, peer: &PeerId, game: &GameRef, progress: &mut dyn FnMut(u64, u64)) -> Result<Accepted, String> {
         let parent = self.game_copy_destination_for(game)?;
-        let mut s = self.reach(peer)?;
-        if !s.states("offers_library") {
-            s.bye();
+        let s = self.reach(peer)?;
+        if !s.info.states("offers_library") {
+            let _ = s.bye();
             return Err(format!("{} does not offer its library to this computer.", self.store.device_name(peer)));
         }
-        if game.key.starts_with("rom:") && !s.states("rom_copy") {
-            s.bye();
+        if game.key.starts_with("rom:") && !s.info.states("rom_copy") {
+            let _ = s.bye();
             return Err("That device does not support selecting one ROM for transfer yet.".into());
         }
-        s.ch.send_json(&Request::GameFiles { game: game.clone() }).map_err(|e| e.to_string())?;
-        let folder = match s.ch.recv_json::<Response>().map_err(|e| e.to_string())? {
-            Response::GameFiles { folder } => folder,
-            Response::Error { message, .. } => return Err(message),
-            other => return Err(format!("It answered {other:?}.")),
-        };
+        let folder = s.game_describe(game).map_err(|e| e.message)?;
         let name = if game.key.starts_with("rom:") {
-            if !gamecopy::safe_folder_name(&folder.name) {
+            if !safe_folder_name(&folder.name) {
                 return Err("That ROM has no usable destination name.".into());
             }
             if fs::symlink_metadata(parent.join(&folder.name)).is_ok() {
@@ -257,8 +255,8 @@ impl Agent {
         } else {
             free_name(&parent, &folder.name, folder.version.as_deref(), &game.title)
         };
-        let copied: Copied = gamecopy::pull_manifest(&mut s.ch, game, &parent, &name, &folder, progress).map_err(|e| e.to_string())?;
-        s.bye();
+        let copied = s.game_pull(game, &parent, &name, &Expect::Manifest(folder.clone()), None, progress).map_err(|e| e.message)?;
+        let _ = s.bye();
         let one = Accepted {
             key: game.key.clone(),
             title: game.title.clone(),
@@ -280,27 +278,32 @@ impl Agent {
 
     /// Asks [`peer`] to start [`game`] there and stream it (section 17).
     pub fn play_on(&self, peer: &PeerId, game: &GameRef) -> Result<Launch, String> {
-        let mut s = self.reach(peer)?;
-        if !s.states("launch") {
-            s.bye();
+        let s = self.reach(peer)?;
+        if !s.info.states("launch") {
+            let _ = s.bye();
             return Err("That device does not start games for others.".into());
         }
-        s.ch.send_json(&Request::LaunchGame { game: game.clone(), stream: None }).map_err(|e| e.to_string())?;
-        let outcome = match s.ch.recv_json::<Response>().map_err(|e| e.to_string())? {
+        let outcome = match ask(&s, &Request::LaunchGame { game: game.clone(), stream: None })? {
             Response::Launch { outcome } => outcome,
             Response::Error { message, code } if code.as_deref() == Some(NOT_OFFERED) => return Err(message),
             Response::Error { message, .. } => return Err(message),
             other => return Err(format!("It answered {other:?}.")),
         };
-        s.bye();
+        let _ = s.bye();
         Ok(outcome)
     }
+}
+
+/// Whether a device's name for a copied folder is one folder's name here, with nothing that leaves the parent
+/// (libonii-sync's `game.safe_folder_name`).
+fn safe_folder_name(name: &str) -> bool {
+    onii_sync_rs::call::<bool>("game.safe_folder_name", &json!({ "name": name })).unwrap_or(false)
 }
 
 /// A folder name in [`parent`] that is free: the other device's own name for
 /// it, or else the title and version, with " (2)" and on when taken.
 fn free_name(parent: &std::path::Path, theirs: &str, version: Option<&str>, title: &str) -> String {
-    let base = if gamecopy::safe_folder_name(theirs) {
+    let base = if safe_folder_name(theirs) {
         theirs.to_string()
     } else {
         let made: String = match version {

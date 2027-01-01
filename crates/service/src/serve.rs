@@ -24,7 +24,6 @@ use crate::{periodic, Agent};
 
 pub fn run(agent: Arc<Agent>) -> std::io::Result<()> {
     let io = |e: onii_sync_rs::Error| std::io::Error::other(e.to_string());
-    let store = crate::library_store(&agent).map_err(io)?;
     let host = HostHandle::new(crate::host_answer::AgentHost(agent.clone())).map_err(io)?;
     let cancel = Cancel::new().map_err(io)?;
 
@@ -102,7 +101,7 @@ pub fn run(agent: Arc<Agent>) -> std::io::Result<()> {
     let options = ServerOptions { port: Some(PORT), discovery: true, wireguard: true, relay: None, carry };
     let events = agent.clone();
     let mut on_event = move |name: &str, v: Value| server_event(&events, name, v);
-    onii_sync_rs::serve_forever(&store, &host, &cancel, &options, &mut on_event).map_err(io)
+    onii_sync_rs::serve_forever(&agent.lib, &host, &cancel, &options, &mut on_event).map_err(io)
 }
 
 /// What the library's server said, as the agent's own events (the same kinds and words as when it served itself).
