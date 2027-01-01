@@ -15,26 +15,26 @@ rust-version = "1.91"
 # The shared libraries (mytop-project/tracker#867): each a repository of its own that belongs to no program,
 # pinned coherently. All sync consumers use the same qualified source family and revision so Store and identity
 # types cannot split. Crate names remain those imported by this workspace.
-droidtop-agent-core = { package = "sync-core", git = "https://github.com/mytop-project/mytop-sync", rev = "e0cef545f99bc55d839987e8c4304312b76de109" }
-droidtop-agent-store = { package = "sync-store", git = "https://github.com/mytop-project/mytop-sync", rev = "e0cef545f99bc55d839987e8c4304312b76de109" }
-droidtop-agent-pair = { package = "sync-pair", git = "https://github.com/mytop-project/mytop-sync", rev = "e0cef545f99bc55d839987e8c4304312b76de109" }
+droidtop-agent-core = { package = "sync-core", git = "https://github.com/mytop-project/mytop-sync", rev = "0d2f84234234d06edda1d6c40d1739692d2fbc0f" }
+droidtop-agent-store = { package = "sync-store", git = "https://github.com/mytop-project/mytop-sync", rev = "0d2f84234234d06edda1d6c40d1739692d2fbc0f" }
+droidtop-agent-pair = { package = "sync-pair", git = "https://github.com/mytop-project/mytop-sync", rev = "0d2f84234234d06edda1d6c40d1739692d2fbc0f" }
 # mytop-sync as the shared library libonii-sync (mytop-project/tracker#1041; the owner, 2026-12-31: "I definitely wanna
 # do dynamic linking from now on", "One C interface"), called through its Rust wrapper. The wrapper and the data types
 # (onii-sync-types) are linked statically; the behaviour runs in the one installed library (the libonii-sync0.6
 # package, the DLL beside the program, the copy in the portable tarball's lib/droidtop-agent, or the wheel's own).
 # Building or testing anything here needs it staged first: scripts/stage-sync-lib.sh. The crates above stay pinned at
 # the same commit until the agent calls none of them (tracker#1035, the plan of 2027-01-01).
-onii-sync-rs = { git = "https://github.com/mytop-project/mytop-sync", rev = "e0cef545f99bc55d839987e8c4304312b76de109" }
+onii-sync-rs = { git = "https://github.com/mytop-project/mytop-sync", rev = "0d2f84234234d06edda1d6c40d1739692d2fbc0f" }
 # The relay's protocol and server, for the droidtop-relay program (crates/relay-server). The agent's own relay client
 # runs inside libonii-sync's server.
-sync-relay = { git = "https://github.com/mytop-project/mytop-sync", rev = "e0cef545f99bc55d839987e8c4304312b76de109" }
+sync-relay = { git = "https://github.com/mytop-project/mytop-sync", rev = "0d2f84234234d06edda1d6c40d1739692d2fbc0f" }
 # Android apps following the person between devices (mytop-sync docs/APPS.md, mytop-project/tracker#1012).
-sync-apps = { git = "https://github.com/mytop-project/mytop-sync", rev = "e0cef545f99bc55d839987e8c4304312b76de109" }
-# Coherent mytop-sync 0.6 source family: games 0.7, saves 0.6, plugins 0.7 on mytop-sync 0.6.2, so one sync-core is linked and
+sync-apps = { git = "https://github.com/mytop-project/mytop-sync", rev = "0d2f84234234d06edda1d6c40d1739692d2fbc0f" }
+# Coherent mytop-sync 0.6 source family: games 0.7, saves 0.6, plugins 0.7 on mytop-sync 0.6.3, so one sync-core is linked and
 # onii-sync-types matches their types (mytop-project/tracker#1035). Rev pins remain exact until release qualification.
-droidtop-agent-scan = { package = "games-scan", git = "https://github.com/mytop-project/mytop-games", rev = "2c2784985e8d1355484a943fc948b3cfcef6aaea" }
-droidtop-agent-saves = { package = "saves-locate", git = "https://github.com/mytop-project/mytop-saves", rev = "22340b446a3b781e5d0dd3cf54d927ccacfaba61" }
-droidtop-agent-contexts = { package = "plugins-contexts", git = "https://github.com/mytop-project/mytop-plugins", rev = "68a6c845eb3fad840ea1b8e8b7d7d6b7917ab5dc" }
+droidtop-agent-scan = { package = "games-scan", git = "https://github.com/mytop-project/mytop-games", rev = "cf4060d52057f2c8c31e425918c853029dffa209" }
+droidtop-agent-saves = { package = "saves-locate", git = "https://github.com/mytop-project/mytop-saves", rev = "4b54d334efbe45c7f8e4e4c39bdb95ff8985eea4" }
+droidtop-agent-contexts = { package = "plugins-contexts", git = "https://github.com/mytop-project/mytop-plugins", rev = "3618073928a8637c603f011c59e9b2da23646178" }
 # windowcast's device identity and pairing (docs/DESIGN.md section 3), called in the shared library
 # libonii-windowcast through its Rust wrapper (mytop-project/tracker#1035; the owner, 2026-12-31: "I definitely
 # wanna do dynamic linking from now on", "One C interface"). The wrapper is linked statically; the library is the

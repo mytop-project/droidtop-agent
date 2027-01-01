@@ -244,7 +244,7 @@ dependencies = [
  "objc2-foundation 0.3.2",
  "parking_lot",
  "percent-encoding",
- "windows-sys 0.61.2",
+ "windows-sys 0.60.2",
  "x11rb",
 ]
 
@@ -996,7 +996,7 @@ dependencies = [
  "cap-primitives",
  "cap-std",
  "io-lifetimes 3.0.2",
- "windows-sys 0.61.2",
+ "windows-sys 0.60.2",
 ]
 
 [[package]]
@@ -1013,7 +1013,7 @@ dependencies = [
  "maybe-owned",
  "rustix 1.1.6",
  "rustix-linux-procfs",
- "windows-sys 0.61.2",
+ "windows-sys 0.60.2",
  "winx",
 ]
 
@@ -1782,7 +1782,7 @@ dependencies = [
  "libc",
  "option-ext",
  "redox_users 0.5.3",
- "windows-sys 0.61.2",
+ "windows-sys 0.60.2",
 ]
 
 [[package]]
@@ -2293,7 +2293,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e35d6e78f4cebb90e51d543db8fe41528851d6deeef6ef21ebd4bfdc1e784776"
 dependencies = [
  "libc",
- "windows-sys 0.61.2",
+ "windows-sys 0.60.2",
 ]
 
 [[package]]
@@ -2564,7 +2564,7 @@ checksum = "7faf4684e58845f735514afb09ff7404ab7c26faf9f4d84dbc783a691256ee07"
 dependencies = [
  "io-lifetimes 2.0.4",
  "rustix 1.1.6",
- "windows-sys 0.61.2",
+ "windows-sys 0.60.2",
 ]
 
 [[package]]
@@ -2693,7 +2693,7 @@ dependencies = [
 [[package]]
 name = "games-scan"
 version = "0.7.0"
-source = "git+https://github.com/mytop-project/mytop-games?rev=2c2784985e8d1355484a943fc948b3cfcef6aaea#2c2784985e8d1355484a943fc948b3cfcef6aaea"
+source = "git+https://github.com/mytop-project/mytop-games?rev=cf4060d52057f2c8c31e425918c853029dffa209#cf4060d52057f2c8c31e425918c853029dffa209"
 dependencies = [
  "dirs 5.0.1",
  "engines-detect",
@@ -3705,7 +3705,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "174362052ac8354d7e0c8be593872c476f204f83e6c4987d9ba760a3d801de26"
 dependencies = [
  "io-lifetimes 3.0.2",
- "windows-sys 0.61.2",
+ "windows-sys 0.60.2",
 ]
 
 [[package]]
@@ -5276,8 +5276,8 @@ checksum = "9f7c3e4beb33f85d45ae3e3a1792185706c8e16d043238c593331cc7cd313b50"
 
 [[package]]
 name = "onii-sync-rs"
-version = "0.6.2"
-source = "git+https://github.com/mytop-project/mytop-sync?rev=e0cef545f99bc55d839987e8c4304312b76de109#e0cef545f99bc55d839987e8c4304312b76de109"
+version = "0.6.3"
+source = "git+https://github.com/mytop-project/mytop-sync?rev=0d2f84234234d06edda1d6c40d1739692d2fbc0f#0d2f84234234d06edda1d6c40d1739692d2fbc0f"
 dependencies = [
  "onii-sync-sys",
  "onii-sync-types",
@@ -5287,13 +5287,13 @@ dependencies = [
 
 [[package]]
 name = "onii-sync-sys"
-version = "0.6.2"
-source = "git+https://github.com/mytop-project/mytop-sync?rev=e0cef545f99bc55d839987e8c4304312b76de109#e0cef545f99bc55d839987e8c4304312b76de109"
+version = "0.6.3"
+source = "git+https://github.com/mytop-project/mytop-sync?rev=0d2f84234234d06edda1d6c40d1739692d2fbc0f#0d2f84234234d06edda1d6c40d1739692d2fbc0f"
 
 [[package]]
 name = "onii-sync-types"
-version = "0.6.2"
-source = "git+https://github.com/mytop-project/mytop-sync?rev=e0cef545f99bc55d839987e8c4304312b76de109#e0cef545f99bc55d839987e8c4304312b76de109"
+version = "0.6.3"
+source = "git+https://github.com/mytop-project/mytop-sync?rev=0d2f84234234d06edda1d6c40d1739692d2fbc0f#0d2f84234234d06edda1d6c40d1739692d2fbc0f"
 dependencies = [
  "sync-apps",
  "sync-core",
@@ -5388,7 +5388,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7d8fae84b431384b68627d0f9b3b1245fcf9f46f6c0e3dc902e9dce64edd1967"
 dependencies = [
  "libc",
- "windows-sys 0.61.2",
+ "windows-sys 0.60.2",
 ]
 
 [[package]]
@@ -5853,7 +5853,7 @@ dependencies = [
 [[package]]
 name = "plugins-contexts"
 version = "0.7.0"
-source = "git+https://github.com/mytop-project/mytop-plugins?rev=68a6c845eb3fad840ea1b8e8b7d7d6b7917ab5dc#68a6c845eb3fad840ea1b8e8b7d7d6b7917ab5dc"
+source = "git+https://github.com/mytop-project/mytop-plugins?rev=3618073928a8637c603f011c59e9b2da23646178#3618073928a8637c603f011c59e9b2da23646178"
 dependencies = [
  "serde_json",
  "sha2 0.10.9",
@@ -6287,7 +6287,7 @@ dependencies = [
  "libc",
  "log",
  "socket2",
- "windows-sys 0.61.2",
+ "windows-sys 0.60.2",
 ]
 
 [[package]]
@@ -7064,7 +7064,7 @@ dependencies = [
  "errno",
  "libc",
  "linux-raw-sys 0.12.1",
- "windows-sys 0.61.2",
+ "windows-sys 0.60.2",
 ]
 
 [[package]]
@@ -7184,7 +7184,7 @@ checksum = "c62751faa8bc286982334a082fe125184a29fc89d17775766e4f891b7d726980"
 [[package]]
 name = "saves-locate"
 version = "0.6.0"
-source = "git+https://github.com/mytop-project/mytop-saves?rev=22340b446a3b781e5d0dd3cf54d927ccacfaba61#22340b446a3b781e5d0dd3cf54d927ccacfaba61"
+source = "git+https://github.com/mytop-project/mytop-saves?rev=4b54d334efbe45c7f8e4e4c39bdb95ff8985eea4#4b54d334efbe45c7f8e4e4c39bdb95ff8985eea4"
 dependencies = [
  "dirs 5.0.1",
  "flate2",
@@ -7740,7 +7740,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c3d1e2c7f27f8d4cb10542a02c49005dbd6e93095799d6f3be745fae9f8fedd4"
 dependencies = [
  "libc",
- "windows-sys 0.61.2",
+ "windows-sys 0.60.2",
 ]
 
 [[package]]
@@ -7938,8 +7938,8 @@ dependencies = [
 
 [[package]]
 name = "sync-apps"
-version = "0.6.2"
-source = "git+https://github.com/mytop-project/mytop-sync?rev=e0cef545f99bc55d839987e8c4304312b76de109#e0cef545f99bc55d839987e8c4304312b76de109"
+version = "0.6.3"
+source = "git+https://github.com/mytop-project/mytop-sync?rev=0d2f84234234d06edda1d6c40d1739692d2fbc0f#0d2f84234234d06edda1d6c40d1739692d2fbc0f"
 dependencies = [
  "dirs 5.0.1",
  "serde",
@@ -7953,8 +7953,8 @@ dependencies = [
 
 [[package]]
 name = "sync-core"
-version = "0.6.2"
-source = "git+https://github.com/mytop-project/mytop-sync?rev=e0cef545f99bc55d839987e8c4304312b76de109#e0cef545f99bc55d839987e8c4304312b76de109"
+version = "0.6.3"
+source = "git+https://github.com/mytop-project/mytop-sync?rev=0d2f84234234d06edda1d6c40d1739692d2fbc0f#0d2f84234234d06edda1d6c40d1739692d2fbc0f"
 dependencies = [
  "age",
  "boringtun",
@@ -7981,8 +7981,8 @@ dependencies = [
 
 [[package]]
 name = "sync-pair"
-version = "0.6.2"
-source = "git+https://github.com/mytop-project/mytop-sync?rev=e0cef545f99bc55d839987e8c4304312b76de109#e0cef545f99bc55d839987e8c4304312b76de109"
+version = "0.6.3"
+source = "git+https://github.com/mytop-project/mytop-sync?rev=0d2f84234234d06edda1d6c40d1739692d2fbc0f#0d2f84234234d06edda1d6c40d1739692d2fbc0f"
 dependencies = [
  "if-addrs",
  "sync-core",
@@ -7991,8 +7991,8 @@ dependencies = [
 
 [[package]]
 name = "sync-relay"
-version = "0.6.2"
-source = "git+https://github.com/mytop-project/mytop-sync?rev=e0cef545f99bc55d839987e8c4304312b76de109#e0cef545f99bc55d839987e8c4304312b76de109"
+version = "0.6.3"
+source = "git+https://github.com/mytop-project/mytop-sync?rev=0d2f84234234d06edda1d6c40d1739692d2fbc0f#0d2f84234234d06edda1d6c40d1739692d2fbc0f"
 dependencies = [
  "ed25519-dalek 2.2.0",
  "rand_core 0.6.4",
@@ -8001,8 +8001,8 @@ dependencies = [
 
 [[package]]
 name = "sync-store"
-version = "0.6.2"
-source = "git+https://github.com/mytop-project/mytop-sync?rev=e0cef545f99bc55d839987e8c4304312b76de109#e0cef545f99bc55d839987e8c4304312b76de109"
+version = "0.6.3"
+source = "git+https://github.com/mytop-project/mytop-sync?rev=0d2f84234234d06edda1d6c40d1739692d2fbc0f#0d2f84234234d06edda1d6c40d1739692d2fbc0f"
 dependencies = [
  "dirs 5.0.1",
  "gethostname 0.5.0",
@@ -8129,7 +8129,7 @@ dependencies = [
  "getrandom 0.4.3",
  "once_cell",
  "rustix 1.1.6",
- "windows-sys 0.61.2",
+ "windows-sys 0.60.2",
 ]
 
 [[package]]
@@ -8573,7 +8573,7 @@ checksum = "f2f6fb2847f6742cd76af783a2a2c49e9375d0a111c7bef6f71cd9e738c72d6e"
 dependencies = [
  "memoffset",
  "tempfile",
- "windows-sys 0.61.2",
+ "windows-sys 0.60.2",
 ]
 
 [[package]]
@@ -9204,7 +9204,7 @@ version = "0.1.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c2a7b1c03c876122aa43f3020e6c3c3ee5c05081c9a00739faf7503aeba10d22"
 dependencies = [
- "windows-sys 0.61.2",
+ "windows-sys 0.60.2",
 ]
 
 [[package]]
@@ -9887,7 +9887,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "18e241e21bf0690cf99541caedf959c02c24f36f0bafec8f142ed4e6505ba774"
 dependencies = [
  "bitflags 2.13.2",
- "windows-sys 0.61.2",
+ "windows-sys 0.60.2",
 ]
 
 [[package]]
@@ -10312,7 +10312,7 @@ dependencies = [
  "memchr",
  "nix 0.31.3",
  "typed-path",
- "windows-sys 0.61.2",
+ "windows-sys 0.60.2",
  "zeroize",
  "zopfli",
 ]

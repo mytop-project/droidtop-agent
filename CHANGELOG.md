@@ -11,7 +11,7 @@ release carries until its number is written in.
   server, which asks the agent's host each question as it did before. A stream a tunnel carries is handed to the
   agent on a loopback port with a token only the two know, and served by the embedded Windowcast host with the same
   consent checks. The agent's own copy of the relay crate is gone; the `droidtop-relay` program uses mytop-sync's
-  `sync-relay`. On mytop-sync 0.6.2, with mytop-games, mytop-saves and mytop-plugins moved to the same mytop-sync so
+  `sync-relay`. On mytop-sync 0.6.3, with mytop-games, mytop-saves and mytop-plugins moved to the same mytop-sync so
   one copy of its types is linked. The .deb and .rpm depend on `libonii-sync0.6`, released beside them with
   `libonii-net0.2`, which it links; the portable tarball, the single file, the Windows installer, the wheel, the macOS
   app and the Alpine apk carry both. The agent, the app and the Python module check the library's version at start.
