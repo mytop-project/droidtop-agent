@@ -17,6 +17,7 @@ crate-type = ["cdylib", "rlib"]
 
 [dependencies]
 droidtop-agent-service = { path = "../service" }
+onii-sync-rs.workspace = true
 droidtop-agent-store.workspace = true
 droidtop-agent-pair.workspace = true
 droidtop-agent-scan.workspace = true

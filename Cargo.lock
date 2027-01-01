@@ -1851,6 +1851,7 @@ dependencies = [
  "droidtop-agent-devices",
  "droidtop-agent-service",
  "libc",
+ "onii-sync-rs",
  "onii-windowcast-rs",
  "plugins-contexts",
  "saves-locate",
@@ -1899,6 +1900,7 @@ version = "0.1.0"
 dependencies = [
  "droidtop-agent-service",
  "games-scan",
+ "onii-sync-rs",
  "onii-windowcast-rs",
  "pyo3",
  "pyo3-build-config",
